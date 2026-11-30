@@ -239,7 +239,8 @@ extension AppModel {
     actions.clearFailure(target)
     taskEditNotice = nil
     taskEditor = TaskEditSession(
-      target: target, original: task, apps: visibleData?.map?.apps ?? [],
+      target: target, workspaceName: workspaceName ?? target.workspace, original: task,
+      apps: visibleData?.map?.apps ?? [],
       parents: taskFormParents.filter { $0.ref != task.ref })
   }
 

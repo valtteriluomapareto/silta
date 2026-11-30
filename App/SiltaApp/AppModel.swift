@@ -5,7 +5,7 @@ import SiltaAppSupport
 @MainActor @Observable
 final class AppModel {
   typealias Loader = @Sendable (AppLoadedData?, String?, Bool) async throws -> AppLoadedData?
-  /// Runs one write; returns the created task's reference for `createTask`, else nil.
+  /// Runs one write. Task forms can receive a committed result.
   typealias Writer = @Sendable (AppWrite, String) async throws -> AppWriteReceipt?
   private(set) var data: AppLoadedData?
   private(set) var workspace: String?
@@ -429,7 +429,6 @@ extension AppModel {
     workspaceDocuments.clear()
     docsAbout = nil
     taskDetail.clear()
-    taskEditor = nil
     taskEditNotice = nil
     actions.selectedProposals = []
     droppingProposals = false

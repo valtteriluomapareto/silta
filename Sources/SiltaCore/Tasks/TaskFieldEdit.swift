@@ -67,7 +67,8 @@ extension TaskService {
   package func editFields(_ edit: TaskFieldEdit) throws -> TaskAppChange? {
     let workspace = try selected()
     let at = environment.clock.now()
-    let command = scopedCommand("silta task show " + shellWord(edit.ref), workspace: workspace)
+    let command = scopedCommand(
+      "silta task edit " + shellWord(edit.ref) + " -F <file>", workspace: workspace)
     _ = try environment.actor.requireHuman(command: command)
     if edit.fields == edit.baseline {
       return try environment.db.read { db in

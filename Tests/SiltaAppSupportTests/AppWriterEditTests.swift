@@ -8,23 +8,6 @@
 
   @Suite(.blockingTestWork)
   struct AppWriterEditTests {
-    @Test func anApprovedAgentCannotUseTheNativeEditOperation() throws {
-      try withScratchDirectory { scratch in
-        try AppFixtures.seed(in: scratch)
-        let reader = try AppWriterTests.reader(scratch)
-        let original = try read(reader)
-        var draft = AppTaskFields(original)
-        draft.description = "Acme fixture token ghp_" + String(repeating: "a1B2", count: 9)
-        let edit = AppTaskEdit(original: original, fields: draft)
-        let agent = AppWriterTests.agent(reader, .agent(tool: "codex", session: "acme"))
-        let approved = TaskService(
-          environment: agent.environment, workspace: "acme", approved: "Acme fixture consent.")
-        #expect(throws: ActorError.self) { try approved.editFields(edit.value) }
-        try refused(reader, original, draft, code: .invalid)
-        #expect(try read(reader) == original)
-      }
-    }
-
     @Test func editsAllFieldsAndReportsOnlyDirectChildrenOnTheOldApp() throws {
       try withScratchDirectory { scratch in
         try AppFixtures.seed(in: scratch)
@@ -159,6 +142,11 @@
       try withScratchDirectory { scratch in
         try AppFixtures.seed(in: scratch)
         let reader = try AppWriterTests.reader(scratch)
+        try update(
+          reader,
+          """
+          UPDATE task SET branch='orders',worktree='/tmp/acme-orders' WHERE seq=16;
+          """)
         let opening = try read(reader)
         var draft = AppTaskFields(opening)
         let app = try option(reader, "acme-web")
@@ -166,10 +154,12 @@
         draft.app = app.slug
         draft.priority = 1
         let counters = try changeCounts(reader)
+        let second = try #require(counters.last) + 2
         try update(
           reader,
           """
           CREATE TRIGGER acme_refuse_change BEFORE INSERT ON change_log
+          WHEN NEW.seq=\(second)
           BEGIN SELECT RAISE(ABORT, 'Acme change failure'); END;
           """)
         #expect(throws: AppReadError.self) { try write(reader, opening, draft, app: app) }
@@ -284,6 +274,32 @@
     private func logText(_ scratch: URL) throws -> String {
       try String(
         contentsOf: scratch.appending(path: "silta-home/log/2026-11-16.jsonl"), encoding: .utf8)
+    }
+  }
+
+  extension AppWriterEditTests {
+    @Test func anApprovedAgentCannotUseTheNativeEditOperation() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        let original = try read(reader)
+        var draft = AppTaskFields(original)
+        draft.description = "Acme fixture token ghp_" + String(repeating: "a1B2", count: 9)
+        let edit = AppTaskEdit(original: original, fields: draft)
+        let agent = AppWriterTests.agent(reader, .agent(tool: "codex", session: "acme"))
+        let approved = TaskService(
+          environment: agent.environment, workspace: "acme", approved: "Acme fixture consent.")
+        #expect(throws: ActorError.self) { try approved.editFields(edit.value) }
+        let refusal = try AppWriterTests.failure {
+          _ = try write(reader, original, draft)
+        }
+        #expect(refusal.code == .invalid)
+        let command = try #require(refusal.next.first)
+        #expect(command.hasPrefix("SILTA_HOME="))
+        #expect(command.hasSuffix(" silta --ws 'acme' task edit 'AC-16' -F <file> --allow-secret"))
+        #expect(!refusal.message.contains(String(repeating: "a1B2", count: 9)))
+        #expect(try read(reader) == original)
+      }
     }
   }
 #endif

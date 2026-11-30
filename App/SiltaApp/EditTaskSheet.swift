@@ -3,13 +3,18 @@ import SwiftUI
 
 @MainActor @Observable final class TaskEditSession: Identifiable {
   let id: ActionTarget
+  let workspaceName: String
   let original: AppTask
   let apps: [AppMapApp]
   let parents: [AppTask]
   var draft: AppTaskFields
 
-  init(target: ActionTarget, original: AppTask, apps: [AppMapApp], parents: [AppTask]) {
+  init(
+    target: ActionTarget, workspaceName: String, original: AppTask, apps: [AppMapApp],
+    parents: [AppTask]
+  ) {
     id = target
+    self.workspaceName = workspaceName
     self.original = original
     self.apps = apps
     self.parents = parents
@@ -45,17 +50,18 @@ struct EditTaskSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   private var sending: Bool { model.actions.isSending(editor.id) }
+  private var originalWorkspaceSelected: Bool { model.workspace == editor.id.workspace }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       VStack(alignment: .leading, spacing: 3) {
         Text("Edit task").font(.system(size: 17, weight: .bold))
-        Text(editor.original.ref + " · " + (model.workspaceName ?? editor.id.workspace))
+        Text(editor.original.ref + " · " + editor.workspaceName)
           .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color("TideText"))
       }
       TaskFormFields(
         draft: $editor.draft, apps: editor.apps, parents: editor.parents,
-        currentParent: editor.original.detail?.parent?.title,
+        openingParent: editor.original.detail?.parent,
         canMoveApp: editor.canMoveApp
       )
       .disabled(sending)
@@ -65,6 +71,12 @@ struct EditTaskSheet: View {
       }
       if let failure = model.actions.failures[editor.id] {
         ActionFailureView(failure: failure)
+      } else if !originalWorkspaceSelected {
+        Label(
+          "The original workspace is no longer selected. Your draft is still here.",
+          systemImage: "exclamationmark.triangle"
+        )
+        .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
       }
       Divider()
       HStack {
@@ -73,7 +85,7 @@ struct EditTaskSheet: View {
         Button(sending ? "Saving…" : "Save changes") { model.saveTaskEdit() }
           .keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
           .disabled(
-            sending || editor.draft == AppTaskFields(editor.original)
+            sending || !originalWorkspaceSelected || editor.draft == AppTaskFields(editor.original)
               || !NewTaskForm.canCreate(editor.draft))
       }
     }.padding(22).frame(width: 560)

@@ -5,7 +5,7 @@ struct TaskFormFields: View {
   @Binding var draft: AppTaskFields
   let apps: [AppMapApp]
   let parents: [AppTask]
-  var currentParent: String?
+  var openingParent: AppTaskSummary?
   var creating = false
   var canMoveApp = true
   @FocusState private var titleFocused: Bool
@@ -46,8 +46,10 @@ struct TaskFormFields: View {
       field("Parent") {
         Picker("Parent", selection: $draft.parent) {
           Text("None").tag(String?.none)
-          if let ref = draft.parent, !parents.contains(where: { $0.ref == ref }) {
-            Text(currentParent.map { ref + " " + $0 } ?? ref).tag(String?.some(ref))
+          if let ref = openingParent?.ref ?? draft.parent,
+            !parents.contains(where: { $0.ref == ref })
+          {
+            Text(openingParent.map { ref + " " + $0.title } ?? ref).tag(String?.some(ref))
           }
           ForEach(parents, id: \.ref) { parent in
             Text(parent.ref + " " + parent.title).tag(String?.some(parent.ref))
