@@ -68,7 +68,7 @@ extension TaskService {
     let workspace = try selected()
     let at = environment.clock.now()
     let command = scopedCommand("silta task show " + shellWord(edit.ref), workspace: workspace)
-    _ = try approval(required: true, command: command)
+    _ = try environment.actor.requireHuman(command: command)
     if edit.fields == edit.baseline {
       return try environment.db.read { db in
         _ = try fieldEditTask(edit, workspace: workspace, at: at, in: db)

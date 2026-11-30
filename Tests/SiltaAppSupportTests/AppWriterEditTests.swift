@@ -8,6 +8,23 @@
 
   @Suite(.blockingTestWork)
   struct AppWriterEditTests {
+    @Test func anApprovedAgentCannotUseTheNativeEditOperation() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        let original = try read(reader)
+        var draft = AppTaskFields(original)
+        draft.description = "Acme fixture token ghp_" + String(repeating: "a1B2", count: 9)
+        let edit = AppTaskEdit(original: original, fields: draft)
+        let agent = AppWriterTests.agent(reader, .agent(tool: "codex", session: "acme"))
+        let approved = TaskService(
+          environment: agent.environment, workspace: "acme", approved: "Acme fixture consent.")
+        #expect(throws: ActorError.self) { try approved.editFields(edit.value) }
+        try refused(reader, original, draft, code: .invalid)
+        #expect(try read(reader) == original)
+      }
+    }
+
     @Test func editsAllFieldsAndReportsOnlyDirectChildrenOnTheOldApp() throws {
       try withScratchDirectory { scratch in
         try AppFixtures.seed(in: scratch)
