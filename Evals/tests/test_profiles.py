@@ -393,7 +393,9 @@ class Profiles(unittest.TestCase):
     def test_token_cap_does_not_include_previous_trial_native_sessions(self):
         output, report, _, _, _ = self.run_live('codex', cap=20)
         self.assertFalse(report['aborted'])
-        self.assertEqual(report['tokens'], 30)
+        self.assertEqual({(t['variant'], t['repeat']) for t in report['trials']},
+                         {(v, r) for v in ('default', 'repo-rule') for r in (1, 2)})
+        self.assertEqual(report['tokens'], 60)
         for trial in report['trials']:
             evidence = json.loads((output / trial['evidence']).read_text())
             self.assertEqual(evidence['phases'][0]['exit'], 0)
