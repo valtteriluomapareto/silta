@@ -57,6 +57,9 @@ struct TaskPickerSearchField: NSViewRepresentable {
     func controlTextDidChange(_ notification: Notification) {
       guard let field = notification.object as? NSTextField else { return }
       input.text = field.stringValue
+    }
+
+    func controlTextDidBeginEditing(_ notification: Notification) {
       input.focused = true
     }
 
@@ -68,7 +71,9 @@ struct TaskPickerSearchField: NSViewRepresentable {
       -> Bool
     {
       let modifiers = NSApp.currentEvent?.modifierFlags ?? []
-      guard modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else {
+      guard !textView.hasMarkedText(),
+        modifiers.isDisjoint(with: [.command, .control, .option, .shift])
+      else {
         return false
       }
       switch selector {
