@@ -152,7 +152,7 @@ struct TaskRelationshipSheet: View {
           }
         case .document:
           ForEach(editor.options?.documents ?? [], id: \.reference) { doc in
-            Text(doc.title).tag(String?.some(doc.reference))
+            Text(doc.reference + " " + doc.title).tag(String?.some(doc.reference))
           }
         case .party:
           ForEach(editor.options?.parties ?? [], id: \.self) { party in

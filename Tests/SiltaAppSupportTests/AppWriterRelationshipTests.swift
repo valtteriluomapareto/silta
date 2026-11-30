@@ -100,6 +100,12 @@
         let target = AppRelationshipTarget(task: try read(reader, "AC-18"))
         try addLink(reader, task, target, .cites)
         try addLink(reader, task, target, .source)
+        try update(
+          reader,
+          """
+          UPDATE task SET claimed_by='human:acme',claimed_at='2026-11-16T11:58:00.000Z',
+            updated_at='2026-11-16T11:58:00.000Z' WHERE seq=16
+          """)
         let original = try currentRemoval(reader, task.ref)
         try update(
           reader,
@@ -201,6 +207,9 @@
       }
     }
 
+  }
+
+  extension AppWriterRelationshipTests {
     @Test func nativeURLWritesRefusePercentEncodedCredentials() throws {
       try withScratchDirectory { scratch in
         try AppFixtures.seed(in: scratch)
@@ -247,11 +256,16 @@
 
     private func expectStaleRemoval(_ reader: AppReader, _ removal: AppTaskLinkRemoval) throws {
       let before = try countChanges(reader)
+      let service = AppWriterTests.agent(reader, .human(name: "acme"))
+      let task = try service.show(removal.task, timeline: true)
       let failure = try AppWriterTests.failure {
         try AppWriter(reader: reader).perform(.removeTaskLink(removal), workspace: "acme")
       }
       #expect(failure.code == .conflict)
       #expect(try countChanges(reader) == before)
+      let current = try service.show(removal.task, timeline: true)
+      #expect(current.updatedAt == task.updatedAt && current.claimedAt == task.claimedAt)
+      #expect(current.timeline?.count == task.timeline?.count)
     }
 
     private func countChanges(_ reader: AppReader) throws -> Int {
@@ -268,9 +282,6 @@
       try String(
         contentsOf: scratch.appending(path: "silta-home/log/2026-11-16.jsonl"), encoding: .utf8)
     }
-  }
-
-  extension AppWriterRelationshipTests {
     @Test func removalUsesStoredIdentityWhenTwoURLRowsHaveTheSameDisplay() throws {
       try withScratchDirectory { scratch in
         try AppFixtures.seed(in: scratch)

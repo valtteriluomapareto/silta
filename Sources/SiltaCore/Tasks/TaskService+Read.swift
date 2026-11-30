@@ -276,8 +276,7 @@ extension TaskService {
       let target = try TaskLinkTarget.render(row, in: db)
       return TaskLink(
         rel: row["rel"],
-        target: (row["rel"] as String) == "blocked_by"
-          && (row["to_kind"] as String) == "url" ? SecretGuard.redacted(target) : target,
+        target: (row["to_kind"] as String) == "url" ? TaskLink.displayTarget(target) : target,
         relationship: relationshipKeys ? try TaskRelationshipLink.capture(row, in: db) : nil)
     }
     return task

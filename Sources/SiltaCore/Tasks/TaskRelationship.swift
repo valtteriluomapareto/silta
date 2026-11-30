@@ -34,6 +34,14 @@ package struct TaskRelationshipScope: Sendable {
     guard targets.count == 1, let target = targets.first, target.kind == kind,
       target.anchor == nil
     else { throw TaskError.invalid("Choose a reference matching the selected target type.") }
+    if kind == "url", let external = target.external {
+      guard let decoded = external.removingPercentEncoding else {
+        throw TaskError.invalid("Use a URL with valid percent escapes.")
+      }
+      guard decoded == external || SecretGuard.matches(in: decoded).isEmpty else {
+        throw TaskError.invalid("Use a URL without credentials.")
+      }
+    }
     if let targetUID {
       let resolved = try TaskRelationshipLink.targetUID(kind, id: target.id, in: db)
       guard let resolved, resolved.utf8.elementsEqual(targetUID.utf8)

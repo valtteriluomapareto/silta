@@ -87,12 +87,12 @@ struct RelationshipRemovalMenu: View {
   var body: some View {
     let choices = links.filter { AppTaskLinkRemoval(task: task, link: $0) != nil }
     if model.writer != nil, task.externalRef == nil, !choices.isEmpty {
+      let groups = Dictionary(grouping: choices, by: \.rel)
       Menu {
-        ForEach(Array(choices.enumerated()), id: \.offset) { _, link in
-          Button(
-            choices.count == 1 ? "Remove link" : "Remove " + link.rel + " link",
-            role: .destructive
-          ) { model.removeTaskLink(link, from: task) }
+        ForEach(Array(choices.enumerated()), id: \.offset) { index, link in
+          let title = choices.count == 1 ? "Remove link" : "Remove " + link.rel + " link"
+          let number = (groups[link.rel]?.count ?? 0) > 1 ? " \(index + 1)" : ""
+          Button(title + number, role: .destructive) { model.removeTaskLink(link, from: task) }
         }
       } label: {
         Image(systemName: "ellipsis").accessibilityLabel("Link actions")

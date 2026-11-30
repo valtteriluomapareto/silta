@@ -15,7 +15,9 @@ package struct TaskLink: Encodable, Equatable, Sendable {
 
 extension TaskLink {
   /// Masks secrets in either literal or percent-encoded display targets.
-  package var displayTarget: String {
+  package var displayTarget: String { Self.displayTarget(target) }
+
+  static func displayTarget(_ target: String) -> String {
     let decoded = target.removingPercentEncoding ?? target
     return SecretGuard.matches(in: decoded).isEmpty
       ? SecretGuard.redacted(target) : SecretGuard.redacted(decoded)
