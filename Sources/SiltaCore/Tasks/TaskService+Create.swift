@@ -126,8 +126,10 @@ extension TaskService {
     _ creation: TaskCreation, parent: TaskDetails?, workspaceID: Int64, in db: Database
   ) throws -> WorkspaceSlugs.Resolved? {
     let draft = creation.draft
-    if let expected = draft.expectedParentUID, parent?.uid.utf8.elementsEqual(expected.utf8) != true {
-      throw TaskError.changed(draft.parent)
+    if let expected = draft.expectedParentUID, let ref = draft.parent,
+      parent?.uid.utf8.elementsEqual(expected.utf8) != true
+    {
+      throw TaskError.edited(ref)
     }
     if let parent { try validateParent(parent) }
     if draft.app == nil, let parent, parent.app != creation.app {

@@ -97,8 +97,9 @@ extension TaskService {
     return try environment.db.read { db in
       let id = try Self.workspaceID(workspace, in: db)
       let docs = try includingDocuments ? Self.relationshipDocuments(workspace: id, in: db) : []
-      let parties = try includingParties ? Self.knownParties(workspace: id, in: db).sorted().map { "ext:" + $0 } : []
-      return TaskRelationshipOptions(documents: docs, parties: parties)
+      let parties = try includingParties ? Self.knownParties(workspace: id, in: db) : []
+      let partyReferences = parties.sorted().map { "ext:" + $0 }
+      return TaskRelationshipOptions(documents: docs, parties: partyReferences)
     }
   }
 
@@ -106,17 +107,18 @@ extension TaskService {
     -> [TaskRelationshipOptions.Document]
   {
     try Row.fetchAll(
-        db,
-        sql: """
-          SELECT uid,slug,title FROM doc
-          WHERE workspace_id=? AND current_rev IS NOT NULL AND archived=0
-          ORDER BY slug
-          """, arguments: [workspace]
-      ).compactMap { row -> TaskRelationshipOptions.Document? in
-        let ref = "doc:" + (row["slug"] as String)
-        guard DocService.safeReference(ref) else { return nil }
-        return .init(reference: ref, title: DocService.preview(row["title"]), uid: row["uid"])
-      }
+      db,
+      sql: """
+        SELECT uid,slug,title FROM doc
+        WHERE workspace_id=? AND current_rev IS NOT NULL AND archived=0
+        ORDER BY slug
+        """, arguments: [workspace]
+    ).compactMap { row -> TaskRelationshipOptions.Document? in
+      let ref = "doc:" + (row["slug"] as String)
+      guard DocService.safeReference(ref) else { return nil }
+      return .init(
+        reference: ref, title: DocService.preview(row["title"]), uid: row["uid"])
+    }
   }
 
   /// Removes the selected native relationship, with a fresh check of the entire row.
