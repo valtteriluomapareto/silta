@@ -201,6 +201,29 @@
       }
     }
 
+    @Test func nativeURLWritesRefusePercentEncodedCredentials() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        let source = try read(reader, "AC-16")
+        let url = AppRelationshipTarget(
+          kind: .url, text: "https://acme.invalid/?password%3Dfictional-value")
+        let before = try countChanges(reader)
+        for write in [
+          AppWrite.linkTask(AppTaskLinkForm(task: source, target: url)),
+          .blockTask(AppTaskBlockForm(task: source, target: url, reason: "", followUpDays: nil)),
+        ] {
+          let error = try AppWriterTests.failure {
+            try AppWriter(reader: reader).perform(write, workspace: "acme")
+          }
+          #expect(error.code == .invalid)
+        }
+        #expect(try read(reader, source.ref) == source)
+        #expect(try countChanges(reader) == before)
+        #expect(!(try logText(scratch)).contains("fictional-value"))
+      }
+    }
+
     private func read(_ reader: AppReader, _ ref: String) throws -> AppTask {
       try reader.task(ref, workspace: "acme")
     }
@@ -281,6 +304,8 @@
         #expect(details.timeline?.last?.body == "unlinked cites")
         let json = try #require(String(bytes: JSONEncoder().encode(details), encoding: .utf8))
         #expect(!json.contains("old-one") && !json.contains("old-two"))
+        #expect(!json.contains("ghp_"))
+        #expect(details.links.contains { $0.target == urls[0].target })
       }
     }
 
