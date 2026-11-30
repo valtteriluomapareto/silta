@@ -120,7 +120,8 @@ class Acceptance(unittest.TestCase):
     def test_repo_rule_requires_the_original_tasks_current_compact_plan(self):
         evidence = self.evidence('plan-not-file', 'repo-rule')
         self.assertTrue(self.evals.grade(evidence)['checks']['plan_reference'])
-        for problem in ('path', 'branch', 'no-steps', 'copied-prose', 'long-step', 'stale', 'actor', 'task'):
+        for problem in ('path', 'branch', 'no-steps', 'placeholder-step', 'copied-prose', 'long-step',
+                        'stale', 'actor', 'task'):
             with self.subTest(problem=problem):
                 modified = copy.deepcopy(evidence)
                 state = modified['phases'][0]['state']
@@ -132,6 +133,9 @@ class Acceptance(unittest.TestCase):
                     body = body.replace('feature/push', 'main')
                 elif problem == 'no-steps':
                     body = '\n'.join(line for line in body.splitlines() if not line.startswith('- [ ]'))
+                elif problem == 'placeholder-step':
+                    body = '\n'.join('- [ ] TODO' if line.startswith('- [ ]') else line
+                                     for line in body.splitlines())
                 elif problem == 'copied-prose':
                     body += '\n## Change\nDetailed parser rules from the repository plan.\n'
                 elif problem == 'long-step':

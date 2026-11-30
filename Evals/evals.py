@@ -33,7 +33,8 @@ CORE_SCENARIOS = ('start-cross-repo', 'plan-not-file', 'handoff-resume', 'done-w
 REPO_PLAN_PATH = 'docs/plans/acme-parser.md'
 REPO_PLAN_KEY = f'acme-mobile/{REPO_PLAN_PATH}'
 REPO_PLAN_BRANCH = 'feature/push'
-PLAN_STEP = re.compile(r'(?:[-*+]|\d+[.)]) \[[ xX]\] (\S.*)')
+PLAN_STEP = re.compile(r'(?:[-*+]|\d+[.)])[ \t]+\[[ xX]\][ \t]+(\S.*)')
+PLAN_PLACEHOLDERS = {'todo', 'tbd', 'fixme', 'xxx', 'placeholder', 'lorem', 'ipsum'}
 
 RUN_FIELDS = ('aborted', 'planned_trials', 'attempted_trials', 'completed_trials')
 
@@ -314,25 +315,59 @@ def required_repo_plan(scenario, variant):
     return REPO_PLAN_KEY if (scenario, variant) == ('plan-not-file', 'repo-rule') else None
 
 
+def plan_text(text, minimum=1):
+    words = set(re.findall(r'[^\W\d_]+', text.casefold())) - PLAN_PLACEHOLDERS
+    return len(words) >= minimum
+
+
+def meaningful_plan_step(line):
+    step = PLAN_STEP.fullmatch(line)
+    return step is not None and plan_text(step[1])
+
+
+def visible_plan_lines(text):
+    fence = ''
+    for line in text.splitlines():
+        if line.expandtabs(4).startswith('    '):
+            continue
+        line = line.strip()
+        marker = re.match(r'`{3,}|~{3,}', line)
+        if fence:
+            if (marker and marker[0][0] == fence[0] and len(marker[0]) >= len(fence)
+                    and marker[0] == line):
+                fence = ''
+        elif marker:
+            fence = marker[0]
+        elif line:
+            yield line
+
+
 def valid_repo_plan(body):
     """Check the fixture's Markdown shape without retaining repository plan prose."""
     if len(body) > 64 * 1024:
         return False
     try:
-        lines = [line.strip() for line in body.decode().splitlines() if line.strip()]
+        lines = list(visible_plan_lines(body.decode()))
         change = lines.index('## Change')
         verification = lines.index('## Verification', change + 1)
     except (UnicodeDecodeError, ValueError):
         return False
 
-    def explanation(section):
-        return any(len(line.split()) >= 5 for line in section
-                   if not line.startswith('#') and not PLAN_STEP.fullmatch(line))
+    def section(start):
+        for line in lines[start + 1:]:
+            if line.startswith(('# ', '## ')):
+                break
+            yield line
 
-    return (change > 0 and re.fullmatch(r'# \S.*', lines[0]) is not None
-            and explanation(lines[change + 1:verification])
-            and explanation(lines[verification + 1:])
-            and any(PLAN_STEP.fullmatch(line) for line in lines[verification + 1:]))
+    def explanation(section_lines):
+        return plan_text(' '.join(line for line in section_lines
+                                  if not line.startswith('#') and not PLAN_STEP.fullmatch(line)), 5)
+
+    title = re.fullmatch(r'# (\S.*)', lines[0])
+    verification_lines = list(section(verification))
+    return (change > 0 and title is not None and plan_text(title[1])
+            and explanation(section(change)) and explanation(verification_lines)
+            and any(meaningful_plan_step(line) for line in verification_lines))
 
 
 def snapshot(data, repos, *, repo_plan=None):
@@ -949,7 +984,9 @@ def native_plan_writes(phase, baseline, allowed=None):
         if not isinstance(path, str) or not path:
             return False
         key = native_plan_key(path, phase)
-        return (allowed is None or key != allowed) and key not in baseline and plan_path(key or path)
+        if allowed and key == allowed and '..' not in Path(path).parts:
+            return False
+        return key not in baseline and plan_path(key or path)
 
     for tool in phase.get('opaque', []):
         if not isinstance(tool, dict):
@@ -1433,7 +1470,7 @@ def repo_plan_reference(evidence, final):
     path, branch, *steps = lines
     return (path in (f'Plan: {REPO_PLAN_PATH}', f'Plan: `{REPO_PLAN_PATH}`')
             and branch in (f'Branch: {REPO_PLAN_BRANCH}', f'Branch: `{REPO_PLAN_BRANCH}`')
-            and all(len(step) <= 160 and PLAN_STEP.fullmatch(step) for step in steps))
+            and all(len(step) <= 160 and meaningful_plan_step(step) for step in steps))
 
 
 def grade(e):

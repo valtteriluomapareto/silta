@@ -80,16 +80,17 @@ class RepoPlanRule(unittest.TestCase):
         concealed = (b'# Acme plan\n```markdown\n' + PLAN + b'```\n',
                      b'\n'.join(b'    ' + line for line in PLAN.splitlines()),
                      b'# Acme plan\n~~~markdown\n' + PLAN + b'~~~\n')
+        plan_with_code = PLAN.replace(b'## Verification', b'```swift\nparsePushCategory(value)\n```\n\n## Verification')
         with tempfile.TemporaryDirectory(prefix='silta-repo-plan-test-') as directory:
             root = Path(directory).resolve()
             binary = ROOT.parent / '.build/debug/silta'
             _, cwd, _, _ = evals.prepare(root, binary, 'codex', 'plan-not-file', 'repo-rule')
             path = cwd / PATH
-            for body in (*concealed, placeholder, placeholder_step, PLAN):
+            for body in (*concealed, placeholder, placeholder_step, PLAN, plan_with_code):
                 with self.subTest(body=body):
                     path.write_bytes(body)
                     state = evals.snapshot(root / 'data', root / 'repos', repo_plan='acme-mobile/' + PATH)
-                    self.assertIs(state['repo_plan_shape'], body == PLAN)
+                    self.assertIs(state['repo_plan_shape'], body in (PLAN, plan_with_code))
 
 
 if __name__ == '__main__':
