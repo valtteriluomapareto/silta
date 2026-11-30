@@ -50,6 +50,18 @@
       }
     }
 
+    @Test func aCreateFromAnEarlierWorkspaceCannotRetargetTheDraft() async throws {
+      try await fixtureModel { model, reader in
+        let opening = try #require(model.target(AppModel.newTaskTarget))
+        let other = ActionTarget(workspace: "elsewhere", ref: opening.ref)
+        let new = AppNewTask(title: "Keep this draft")
+        #expect(model.createTask(new, copyPrompt: false, openingTarget: other) == nil)
+        #expect(model.createdTask == nil)
+        #expect(
+          try !reader.snapshot(workspace: "acme").board.todo.contains { $0.title == new.title })
+      }
+    }
+
     @Test func taskEditorKeepsItsDraftAndOnlyClosesAfterTheAcceptedSave() async throws {
       try await fixtureModel { model, reader in
         model.inspect(task: "AC-16")

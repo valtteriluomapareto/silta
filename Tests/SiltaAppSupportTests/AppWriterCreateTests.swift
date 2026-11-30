@@ -1,5 +1,6 @@
 #if DEBUG
   import Foundation
+  import GRDB
   @testable import SiltaAppSupport
   @testable import SiltaCore
   import SiltaTestSupport
@@ -76,6 +77,46 @@
           return
         }
         #expect(try reader.task(ref, workspace: "acme").app == "acme-web")
+      }
+    }
+
+    @Test func creationCannotRebindPickedAppOrParentIdentities() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        let writer = AppWriter(reader: reader)
+        let parent = try reader.task("AC-15", workspace: "acme")
+        let app = try #require(
+          try reader.workspaceMap(workspace: "acme").apps.first { $0.slug == "acme-web" })
+        var new = AppNewTask(title: "Order history filters")
+        new.parent = parent.ref
+        new.app = app.slug
+        let before = try reader.snapshot(workspace: "acme").board.todo.count
+        for (request, sql) in [
+          (
+            new.keepingCreationChoices(app: app, parent: nil),
+            "UPDATE app SET uid='replacement-app' WHERE slug='acme-web'"
+          ),
+          (
+            new.keepingCreationChoices(app: nil, parent: parent),
+            "UPDATE task SET uid='replacement-parent' WHERE seq=15"
+          ),
+        ] {
+          try reader.environment.db.write { try $0.database.execute(sql: sql) }
+          let error = try AppWriterTests.failure {
+            try writer.perform(.createTask(request), workspace: "acme")
+          }
+          #expect(error.code == .conflict)
+          #expect(try reader.snapshot(workspace: "acme").board.todo.count == before)
+        }
+        new.app = "none"
+        let receipt = try writer.perform(.createTask(new), workspace: "acme")
+        guard case .createdTask(let ref) = receipt else {
+          Issue.record("Expected a created task reference")
+          return
+        }
+        let task = try reader.task(ref, workspace: "acme")
+        #expect(task.parent == parent.ref && task.app == nil)
       }
     }
 

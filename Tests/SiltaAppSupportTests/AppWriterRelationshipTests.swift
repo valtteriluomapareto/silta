@@ -92,6 +92,33 @@
       }
     }
 
+    @Test func documentSearchIncludesChoicesBeyondTheFirstHundred() throws {
+      try withScratchDirectory { scratch in
+        try AppDocsFixture.seed(home: scratch.appending(path: "silta-home"))
+        let reader = try AppWriterTests.reader(scratch)
+        try update(
+          reader,
+          """
+          WITH RECURSIVE numbers(n) AS (
+            SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n < 105
+          )
+          INSERT INTO doc(uid,workspace_id,slug,title,kind,current_rev,archived,created_at,updated_at)
+          SELECT 'extra-'||n,workspace_id,'zz-contract-'||n,'Extra contract',kind,current_rev,0,
+            created_at,updated_at FROM doc,numbers WHERE slug='order-contract';
+          """)
+        try update(reader, "UPDATE doc SET archived=1 WHERE slug='zz-contract-1'")
+        try update(reader, "UPDATE doc SET current_rev=NULL WHERE slug='zz-contract-10'")
+        let documents = try reader.relationshipOptions(workspace: "acme", kind: .document)
+        #expect(documents.documents.count > 100)
+        #expect(documents.documents.contains { $0.reference == "doc:zz-contract-99" })
+        #expect(!documents.documents.contains { $0.reference == "doc:zz-contract-1" })
+        #expect(!documents.documents.contains { $0.reference == "doc:zz-contract-10" })
+        #expect(documents.parties.isEmpty)
+        let parties = try reader.relationshipOptions(workspace: "acme", kind: .party)
+        #expect(parties.documents.isEmpty)
+      }
+    }
+
     @Test func linkReplacementAndRepurposingRefuseTheOldRemoval() throws {
       try withScratchDirectory { scratch in
         try AppFixtures.seed(in: scratch)
