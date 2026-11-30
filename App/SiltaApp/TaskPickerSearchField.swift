@@ -68,7 +68,7 @@ struct TaskPickerSearchField: NSViewRepresentable {
       -> Bool
     {
       let modifiers = NSApp.currentEvent?.modifierFlags ?? []
-      guard modifiers.intersection([.command, .control, .option, .shift]).isEmpty else {
+      guard modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else {
         return false
       }
       switch selector {
