@@ -163,7 +163,7 @@ struct SiltaApp: App {
         FindCommands()
         CommandGroup(replacing: .newItem) {
           Button("New Task…") { model.newTaskPresented = true }.keyboardShortcut("n")
-            .disabled(model.writer == nil || model.workspace == nil)
+            .disabled(model.writer == nil || model.workspace == nil || model.taskEditor != nil)
         }
         CommandGroup(after: .sidebar) {
           Button("My work") { model.navigate(to: .mywork) }.keyboardShortcut("1")

@@ -232,7 +232,8 @@ extension AppModel {
   }
 
   func openTaskEditor(_ task: AppTask) {
-    guard taskEditor == nil, task.externalRef == nil, writer != nil, route == .board,
+    guard taskEditor == nil, !newTaskPresented, task.externalRef == nil, writer != nil,
+      route == .board,
       let target = target("edit:" + task.ref), boardSelection?.taskRef == task.ref
     else { return }
     actions.clearFailure(target)
