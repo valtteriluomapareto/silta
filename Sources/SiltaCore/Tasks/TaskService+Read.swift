@@ -92,7 +92,7 @@ extension TaskService {
   package func inspect(_ ref: String) throws -> TaskInspection {
     let slug = try selected()
     return try environment.db.read { db in
-      let task = try read(ref, workspace: slug, timeline: false, in: db)
+      let task = try read(ref, workspace: slug, timeline: false, relationshipKeys: true, in: db)
       let unmet =
         task.status == "blocked" ? try Self.unmet(task, in: db) : (open: [], dropped: [])
       return TaskInspection(
@@ -141,11 +141,13 @@ extension TaskService {
     }
   }
 
-  func read(_ ref: String, workspace slug: String, timeline: Bool, in db: Database)
-    throws -> TaskDetails
-  {
+  func read(
+    _ ref: String, workspace slug: String, timeline: Bool, relationshipKeys: Bool = false,
+    in db: Database
+  ) throws -> TaskDetails {
     var task = try Self.decorate(
-      Self.lookup(ref, workspace: slug, in: db), at: environment.clock.now(), in: db)
+      Self.lookup(ref, workspace: slug, in: db), at: environment.clock.now(),
+      relationshipKeys: relationshipKeys, in: db)
     let comments = try Self.discussion(task, timeline: timeline, in: db)
     task.comments = comments.isEmpty ? nil : comments
     if !timeline {
@@ -256,9 +258,9 @@ extension TaskService {
     if live { task.handedOff = ref }
   }
 
-  static func decorate(_ original: TaskDetails, at date: Date, in db: Database) throws
-    -> TaskDetails
-  {
+  static func decorate(
+    _ original: TaskDetails, at date: Date, relationshipKeys: Bool = false, in db: Database
+  ) throws -> TaskDetails {
     var task = original
     task.archived = try isArchived(task, at: date, in: db)
     task.waiting = try waiting(task, at: date, in: db)
@@ -275,7 +277,8 @@ extension TaskService {
       return TaskLink(
         rel: row["rel"],
         target: (row["rel"] as String) == "blocked_by"
-          && (row["to_kind"] as String) == "url" ? SecretGuard.redacted(target) : target)
+          && (row["to_kind"] as String) == "url" ? SecretGuard.redacted(target) : target,
+        relationship: relationshipKeys ? try TaskRelationshipLink.capture(row, in: db) : nil)
     }
     return task
   }

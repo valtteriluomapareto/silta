@@ -3,13 +3,14 @@ import GRDB
 
 extension TaskService {
   /// Records what would unblock open work, releases its claim, and sends nothing.
-  package func block(_ ref: String, _ input: TaskBlock) throws -> TaskBlockResult {
+  package func block(
+    _ ref: String, _ input: TaskBlock, relationship: TaskRelationshipScope? = nil
+  ) throws -> TaskBlockResult {
     let command = input.command(ref)
+    try relationship?.authorizeBlock(input, actor: environment.actor, command: command)
     let secretApproval = try approval(
       required: input.allowSecret, command: command + " -F <file> --allow-secret")
-    let content = try blockContent(input, command: command + " -F <file>")
-    let (refs, refsRedacted) = try blockReferences(input, command: command + " -F <file>")
-    let redacted = content.1 || refsRedacted
+    let prepared = try checkedBlock(input, command: command + " -F <file>")
     let at = environment.clock.now()
     let day = try TaskFollowUp.day(input.followUp, at: at)
     let slug = try selected()
@@ -19,9 +20,9 @@ extension TaskService {
       guard ["todo", "doing", "review", "blocked"].contains(task.status) else {
         throw TaskError.transition(task.ref, status: task.status)
       }
-      let targets = try refs.map {
-        try blockTarget($0, task: task, workspace: slug, in: tx.database)
-      }
+      let targets = try blockTargets(
+        prepared.refs, task: task, workspace: slug, relationship: relationship,
+        in: tx.database)
       let known = try Self.knownParties(workspace: task.workspaceID, in: tx.database)
       let newParties = Set(targets.filter { $0.kind == "ext" }.compactMap(\.external)).subtracting(
         known)
@@ -40,8 +41,8 @@ extension TaskService {
           """, arguments: [day, Self.timestamp(at), task.id])
       try changed(
         task.id, kind: "block",
-        body: TaskBlockEvent(on: on, followUp: day, why: content.0).encoded(),
-        redacted: redacted, at: at, in: tx)
+        body: TaskBlockEvent(on: on, followUp: day, why: prepared.why).encoded(),
+        redacted: prepared.redacted, at: at, in: tx)
       try used?.record(
         command: audited(command + allowFlag), workspace: slug,
         identity: (environment.ids, at),
@@ -49,11 +50,33 @@ extension TaskService {
       let after = try Self.decorate(
         Self.lookup(ref, workspace: slug, in: tx.database), at: at, in: tx.database)
       let warnings =
-        Self.partyWarnings(newParties, known: known) + (redacted ? [SecretGuard.warning] : [])
+        Self.partyWarnings(newParties, known: known)
+        + (prepared.redacted ? [SecretGuard.warning] : [])
       return TaskBlockResult(
         ref: after.ref, status: after.status, followUpAt: after.followUpAt,
         waiting: after.waiting, warnings: warnings, approvalUsed: used != nil)
     }
+  }
+
+  private struct CheckedBlock {
+    let why: String
+    let refs: [String]
+    let redacted: Bool
+  }
+
+  private func checkedBlock(_ input: TaskBlock, command: String) throws -> CheckedBlock {
+    let (why, reasonRedacted) = try blockContent(input, command: command)
+    let (refs, refsRedacted) = try blockReferences(input, command: command)
+    return CheckedBlock(why: why, refs: refs, redacted: reasonRedacted || refsRedacted)
+  }
+
+  private func blockTargets(
+    _ refs: [String], task: TaskDetails, workspace: String, relationship: TaskRelationshipScope?,
+    in db: Database
+  ) throws -> [TaskLinkTarget] {
+    let targets = try refs.map { try blockTarget($0, task: task, workspace: workspace, in: db) }
+    try relationship?.check(task, targets: targets, in: db)
+    return targets
   }
 
   private func blockReferences(_ input: TaskBlock, command: String) throws -> ([String], Bool) {
@@ -226,7 +249,7 @@ extension TaskService {
       ])
   }
 
-  private static func knownParties(workspace: Int64, in db: Database) throws -> Set<String> {
+  static func knownParties(workspace: Int64, in db: Database) throws -> Set<String> {
     let bodies = try String.fetchAll(
       db,
       sql: """

@@ -4,6 +4,7 @@ import SwiftUI
 /// What a blocked task waits on: each blocker, the reason, and when Unblock is offered.
 struct WaitingSection: View {
   let waiting: TaskFacts.Waiting
+  var addBlocker: (() -> Void)?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -12,6 +13,9 @@ struct WaitingSection: View {
         Spacer(minLength: 8)
         if let followUp = waiting.followUp {
           Text(followUp).font(.system(size: 11)).foregroundStyle(Color("SecondaryInk"))
+        }
+        if let addBlocker {
+          Button("Add blocker…", action: addBlocker).controlSize(.small)
         }
       }
       VStack(alignment: .leading, spacing: 0) {

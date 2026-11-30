@@ -7,6 +7,10 @@ package struct TaskLink: Encodable, Equatable, Sendable {
 
   /// Identifies an internal or external target.
   package let target: String
+
+  package var relationship: TaskRelationshipLink?
+
+  private enum CodingKeys: String, CodingKey { case rel, target }
 }
 
 extension TaskLink {

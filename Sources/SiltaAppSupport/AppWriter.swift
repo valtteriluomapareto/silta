@@ -133,6 +133,22 @@ public struct AppWriter: Sendable {
       return .editedTask(
         AppTaskEditReceipt(
           childrenOnPreviousApp: movement?.childrenOnPreviousApp ?? []))
+    case .blockTask(let form):
+      let reason = form.reason.trimmingCharacters(in: .whitespacesAndNewlines)
+      var block = TaskBlock(why: reason.isEmpty ? "Waiting on a blocker." : form.reason)
+      block.on = [form.target.reference]
+      block.followUp = form.followUpDays.map { "\($0)d" }
+      let result = try service.block(
+        form.task, block, relationship: form.target.scope(taskUID: form.taskUID))
+      return .relationshipSaved(result.warnings.filter { $0.code == "new_party" }.map(\.message))
+    case .linkTask(let form):
+      _ = try service.link(
+        form.task, target: form.target.reference, relation: form.relation.rawValue,
+        relationship: form.target.scope(taskUID: form.taskUID))
+      return .relationshipSaved([])
+    case .removeTaskLink(let removal):
+      try service.removeRelationship(
+        removal.task, sourceUID: removal.taskUID, link: removal.relationship)
     }
     return nil
   }

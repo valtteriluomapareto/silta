@@ -232,7 +232,8 @@ extension AppModel {
   }
 
   func openTaskEditor(_ task: AppTask) {
-    guard taskEditor == nil, !newTaskPresented, task.externalRef == nil, writer != nil,
+    guard taskEditor == nil, taskRelationshipEditor == nil, !newTaskPresented,
+      task.externalRef == nil, writer != nil,
       route == .board,
       let target = target("edit:" + task.ref), boardSelection?.taskRef == task.ref
     else { return }
@@ -256,6 +257,52 @@ extension AppModel {
       taskEditor = nil
     }
   }
+
+  func openTaskRelationship(_ task: AppTask, action: TaskRelationshipAction) {
+    guard taskRelationshipEditor == nil, taskEditor == nil, !newTaskPresented, writer != nil,
+      route == .board, boardSelection?.taskRef == task.ref, action.accepts(task),
+      let target = target(Self.relationshipTarget(task.ref))
+    else { return }
+    actions.clearFailure(target)
+    taskRelationshipNotice = nil
+    taskRelationshipEditor = TaskRelationshipSession(
+      target: target, action: action, original: task,
+      tasks: taskFormParents.filter { $0.ref != task.ref })
+  }
+
+  func loadRelationshipOptions(_ editor: TaskRelationshipSession) async {
+    guard let reader, taskRelationshipEditor === editor else { return }
+    let workspace = editor.id.workspace
+    do {
+      let options = try await Task.detached { try reader.relationshipOptions(workspace: workspace) }
+        .value
+      if taskRelationshipEditor === editor { editor.options = options }
+    } catch {
+      if taskRelationshipEditor === editor { editor.optionsUnavailable = true }
+    }
+  }
+
+  @discardableResult func saveTaskRelationship() -> Task<Void, Never>? {
+    guard let editor = taskRelationshipEditor, target(editor.id.ref) == editor.id,
+      let write = editor.write, let running = send(write, for: editor.id.ref)
+    else { return nil }
+    return Task {
+      guard case .relationshipSaved(let warnings) = await running.value,
+        taskRelationshipEditor === editor
+      else { return }
+      taskRelationshipNotice = TaskRelationshipNotice(ref: editor.original.ref, lines: warnings)
+      taskRelationshipEditor = nil
+    }
+  }
+
+  func removeTaskLink(_ link: AppTaskLink, from task: AppTask) {
+    guard task.externalRef == nil, boardSelection?.taskRef == task.ref,
+      let removal = AppTaskLinkRemoval(task: task, link: link)
+    else { return }
+    perform(.removeTaskLink(removal), for: Self.relationshipTarget(task.ref))
+  }
+
+  static func relationshipTarget(_ ref: String) -> String { "relationships:" + ref }
 
   /// Resolves a thread under its own target.
   @discardableResult func resolve(thread ref: String) -> Task<Void, Never>? {

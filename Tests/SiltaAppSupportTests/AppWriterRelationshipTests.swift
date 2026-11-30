@@ -200,4 +200,61 @@
         contentsOf: scratch.appending(path: "silta-home/log/2026-11-16.jsonl"), encoding: .utf8)
     }
   }
+
+  extension AppWriterRelationshipTests {
+    @Test func removalUsesStoredIdentityWhenTwoURLRowsHaveTheSameDisplay() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        try reader.environment.db.write { tx in
+          for (id, token) in [("old-one", "a1B2"), ("old-two", "c3D4")] {
+            let url = "https://acme.invalid/?token=ghp_" + String(repeating: token, count: 9)
+            try tx.database.execute(
+              sql: """
+                INSERT INTO link(uid,workspace_id,from_kind,from_id,rel,to_kind,to_ext,
+                  created_by,created_at)
+                SELECT ?,workspace_id,'task',id,'cites','url',?,'human:acme',created_at
+                FROM task WHERE seq=16
+                """, arguments: [id, url])
+          }
+        }
+        let original = try read(reader, "AC-16")
+        let urls = original.links.filter { $0.target.hasPrefix("url:https://acme.invalid/") }
+        try #require(urls.count == 2)
+        #expect(urls[0].target == urls[1].target)
+        let remove = try #require(AppTaskLinkRemoval(task: original, link: urls[1]))
+        try AppWriter(reader: reader).perform(.removeTaskLink(remove), workspace: "acme")
+        let ids = try reader.environment.db.read { db in
+          try String.fetchAll(db, sql: "SELECT uid FROM link WHERE uid IN ('old-one','old-two')")
+        }
+        #expect(ids == ["old-one"])
+        let log = try logText(scratch)
+        #expect(!log.contains("ghp_") && !log.contains("old-two"))
+        let service = AppWriterTests.agent(reader, .human(name: "acme"))
+        #expect(try service.show("AC-16", timeline: true).timeline?.last?.body == "unlinked cites")
+      }
+    }
+
+    @Test func aReusedRelationshipCannotRemoveABlockerOrAPlanAnchor() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        let original = try read(reader, "AC-16")
+        try addLink(
+          reader, original, AppRelationshipTarget(task: try read(reader, "AC-18")), .cites)
+        let removal = try currentRemoval(reader, original.ref)
+        let whereLink = """
+          WHERE rel='cites' AND from_id=(SELECT id FROM task WHERE seq=16) AND to_kind='task'
+          """
+        try update(reader, "UPDATE link SET anchor='plan#L1' " + whereLink)
+        try expectStaleRemoval(reader, removal)
+        try update(reader, "UPDATE link SET anchor=NULL,rel='blocked_by' " + whereLink)
+        try expectStaleRemoval(reader, removal)
+        let task = try read(reader, original.ref)
+        for blocker in task.links where blocker.rel == "blocked_by" {
+          #expect(AppTaskLinkRemoval(task: task, link: blocker) == nil)
+        }
+      }
+    }
+  }
 #endif

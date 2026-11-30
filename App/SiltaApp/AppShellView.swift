@@ -37,6 +37,9 @@ struct AppShellView: View {
     .sheet(item: $model.taskEditor) { editor in
       EditTaskSheet(model: model, editor: editor)
     }
+    .sheet(item: $model.taskRelationshipEditor) { editor in
+      TaskRelationshipSheet(model: model, editor: editor)
+    }
     .overlay(alignment: .bottom) { CreatedTaskToast(model: model) }
     .navigationTitle(model.screenTitle)
     .toolbar(removing: .title)
