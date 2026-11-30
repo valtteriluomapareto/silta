@@ -39,7 +39,7 @@ extension TaskService {
     }.map { group in
       var item = blockItem(group.tasks, kind: "due", command: command)
       if group.target.hasPrefix("ext:") || group.target.hasPrefix("url:") {
-        item.target = SecretGuard.redacted(group.target)
+        item.target = TaskLink.displayTarget(group.target)
       }
       item.followUpAt = group.tasks.compactMap(\.followUpAt).min()
       return item

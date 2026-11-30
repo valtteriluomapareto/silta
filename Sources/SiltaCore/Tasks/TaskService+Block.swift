@@ -150,7 +150,9 @@ extension TaskService {
   private func missingBlocker(
     _ task: TaskDetails, links: [Row], workspace: String, in db: Database
   ) throws -> CommandFailure {
-    let current = try links.map { HumanText.line(try TaskLinkTarget.render($0, in: db)) }
+    let current = try links.map {
+      HumanText.line(TaskLink.displayTarget(try TaskLinkTarget.render($0, in: db)))
+    }
     let list = current.isEmpty ? "none" : current.joined(separator: ", ")
     return CommandFailure(
       error: TaskError.invalid("A requested blocker is absent. Current blockers are \(list)."),

@@ -65,11 +65,18 @@ struct TaskBlockPrivacyCommandTests {
           ["--ws", "acme"] + args, in: scratch, environment: TaskBlockCommandTests.environment)
       }
       try #require(run(["task", "add", "Acme work", "--start"]).termination == .exit(0))
+      let target = "url:https://acme.invalid/?opaque=%FF&password%3Dfictional-value"
+      let linked = try run(["task", "link", "AC-1", target])
+      try #require(linked.termination == .exit(0))
+      #expect(!linked.stdout.contains("fictional-value") && linked.stdout.contains("REDACTED"))
       let written = try run([
-        "task", "block", "AC-1", "--on", "url:https://acme.invalid/?password%3Dfictional-value",
+        "task", "block", "AC-1", "--on", target,
         "--follow-up", "0d", "-m", "Await Acme’s answer",
       ])
       try #require(written.termination == .exit(0))
+      var input = TaskBlock(why: "Await Acme’s answer")
+      input.on = [target]
+      #expect(input.command("AC-1").contains("<blocker-ref>"))
       let commands = [
         ["task", "show", "AC-1", "--timeline"],
         ["inbox", "--for", "me"],
@@ -77,15 +84,13 @@ struct TaskBlockPrivacyCommandTests {
         ["task", "unblock", "AC-1"],
         ["task", "block", "AC-1", "--off", "ext:missing", "-m", "Update Acme’s blockers"],
       ]
-      withKnownIssue("A retained URL can hide credentials behind percent escapes") {
-        #expect(!written.stdout.contains("fictional-value"))
-        for command in commands {
-          for options in [[], ["--json"]] {
-            let result = try run(command + options)
-            let displayed = result.stdout + result.stderr
-            #expect(!displayed.contains("fictional-value"), "\(command + options)")
-            #expect(displayed.contains("REDACTED"), "\(command + options)")
-          }
+      #expect(!written.stdout.contains("fictional-value"))
+      for command in commands {
+        for options in [[], ["--json"]] {
+          let result = try run(command + options)
+          let displayed = result.stdout + result.stderr
+          #expect(!displayed.contains("fictional-value"), "\(command + options)")
+          #expect(displayed.contains("REDACTED"), "\(command + options)")
         }
       }
     }

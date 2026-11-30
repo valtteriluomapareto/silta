@@ -53,7 +53,7 @@ extension TaskService {
     var on: [String] = []
     for link in links {
       let ref = try TaskLinkTarget.render(link, in: db)
-      on.append((link["to_kind"] as String) == "url" ? SecretGuard.redacted(ref) : ref)
+      on.append(ref.hasPrefix("url:") ? TaskLink.displayTarget(ref) : ref)
       if (link["to_kind"] as String) != "task" {
         ready = false
         continue
@@ -98,7 +98,7 @@ extension TaskService {
     for link in try blockLinks(task, in: db) {
       let ref = try TaskLinkTarget.render(link, in: db)
       guard (link["to_kind"] as String) == "task" else {
-        open.append(SecretGuard.redacted(ref))
+        open.append(TaskLink.displayTarget(ref))
         continue
       }
       guard

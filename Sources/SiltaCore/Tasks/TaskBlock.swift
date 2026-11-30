@@ -28,7 +28,8 @@ package struct TaskBlock: Sendable {
     var value = "silta task block " + shellWord(SecretGuard.redacted(ref))
     for (flag, refs) in [("--off", off), ("--on", on)] {
       for raw in refs {
-        let safe = Self.party(raw) != nil || RestoreService.canNameInRecovery(raw)
+        let hasSecret = raw.hasPrefix("url:") && TaskLink.displayTarget(raw) != raw
+        let safe = Self.party(raw) != nil || (!hasSecret && RestoreService.canNameInRecovery(raw))
         value += " " + flag + " " + shellWord(safe ? raw : "<blocker-ref>")
       }
     }
@@ -76,7 +77,7 @@ struct TaskBlockEvent: Codable {
 
   func safeBody() throws -> String {
     try Self(
-      on: on.map { $0.hasPrefix("url:") ? SecretGuard.redacted($0) : $0 },
+      on: on.map { $0.hasPrefix("url:") ? TaskLink.displayTarget($0) : $0 },
       followUp: followUp, why: SecretGuard.redacted(why)
     ).encoded()
   }

@@ -36,7 +36,8 @@ extension TaskService {
           ]) ?? false
       var result = receipt(
         task, warnings: (content.1 ? [SecretGuard.warning] : []) + target.warnings)
-      result.target = try target.rendered(in: tx.database)
+      let rendered = try target.rendered(in: tx.database)
+      result.target = target.kind == "url" ? TaskLink.displayTarget(rendered) : rendered
       if try exists || target.hasFormerCodeLink(task, relation: relation, in: tx.database) {
         return result
       }

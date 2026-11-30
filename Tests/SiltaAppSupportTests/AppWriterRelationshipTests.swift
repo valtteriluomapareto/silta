@@ -288,7 +288,10 @@
         let reader = try AppWriterTests.reader(scratch)
         try reader.environment.db.write { tx in
           for (id, token) in [("old-one", "a1B2"), ("old-two", "c3D4")] {
-            let url = "https://acme.invalid/?token=ghp_" + String(repeating: token, count: 9)
+            let url =
+              "https://acme.invalid/?token=ghp_" + String(repeating: token, count: 9)
+              + "%41&other=%FF%67%68%70%5F" + String(repeating: "e5F6", count: 9)
+              + "&password%3Dsecond-fixture-value"
             try tx.database.execute(
               sql: """
                 INSERT INTO link(uid,workspace_id,from_kind,from_id,rel,to_kind,to_ext,
@@ -315,7 +318,8 @@
         #expect(details.timeline?.last?.body == "unlinked cites")
         let json = try #require(String(bytes: JSONEncoder().encode(details), encoding: .utf8))
         #expect(!json.contains("old-one") && !json.contains("old-two"))
-        #expect(!json.contains("ghp_"))
+        #expect(!json.contains("a1B2a1B2") && !json.contains("e5F6e5F6"))
+        #expect(!json.contains("second-fixture-value"))
         #expect(details.links.contains { $0.target == urls[0].target })
       }
     }
