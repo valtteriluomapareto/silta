@@ -70,7 +70,9 @@ extension TaskPickerChoice.Key {
 struct TaskPickerCursor {
   private var highlight: TaskPickerChoice.Key?
 
-  func active(in ids: [TaskPickerChoice.Key], defaultToFirst: Bool = true) -> TaskPickerChoice.Key? {
+  func active(
+    in ids: [TaskPickerChoice.Key], defaultToFirst: Bool = true
+  ) -> TaskPickerChoice.Key? {
     if let highlight, ids.contains(highlight) { return highlight }
     return defaultToFirst ? ids.first : nil
   }
