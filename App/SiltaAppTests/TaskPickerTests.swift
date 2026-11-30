@@ -19,7 +19,7 @@
     }
 
     @Test func keyboardMovesPastTheVisibleRowsAndSettlesOnACurrentMatch() {
-      let ids: [TaskPickerChoice.ID] = (1...6).map { .value("AC-\($0)") }
+      let ids: [TaskPickerChoice.Key] = (1...6).map { .value("AC-\($0)") }
       var cursor = TaskPickerCursor()
       #expect(cursor.active(in: []) == nil)
       #expect(cursor.active(in: ids) == .value("AC-1"))
@@ -34,7 +34,7 @@
     }
 
     @Test func noMatchDoesNotChooseAPinnedActionWithoutMovingToIt() {
-      let actions: [TaskPickerChoice.ID] = [.none, .inheritApp]
+      let actions: [TaskPickerChoice.Key] = [.none, .inheritApp]
       var cursor = TaskPickerCursor()
       #expect(cursor.active(in: actions, defaultToFirst: false) == nil)
       cursor.move(1, in: actions, defaultToFirst: false)

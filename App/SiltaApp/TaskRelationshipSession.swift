@@ -102,7 +102,7 @@ final class TaskRelationshipSession: Identifiable {
     return TaskPickerChoice(id: .newParty(ref), title: "Use new party " + ref, icon: "plus")
   }
 
-  func choose(_ id: TaskPickerChoice.ID) {
+  func choose(_ id: TaskPickerChoice.Key) {
     switch id {
     case .value(let key):
       guard let choice = choices.first(where: { $0.id == id }),

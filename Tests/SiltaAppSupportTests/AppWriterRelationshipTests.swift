@@ -102,7 +102,8 @@
           WITH RECURSIVE numbers(n) AS (
             SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n < 105
           )
-          INSERT INTO doc(uid,workspace_id,slug,title,kind,current_rev,archived,created_at,updated_at)
+          INSERT INTO doc(uid,workspace_id,slug,title,kind,current_rev,archived,
+            created_at,updated_at)
           SELECT 'extra-'||n,workspace_id,'zz-contract-'||n,'Extra contract',kind,current_rev,0,
             created_at,updated_at FROM doc,numbers WHERE slug='order-contract';
           """)

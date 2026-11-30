@@ -133,13 +133,13 @@
         var new = AppNewTask(title: "Create a child task")
         new.parent = parent.ref
         let writer = AppWriter(reader: reader)
-        let choices: [(String?, Bool, String?)] = [
-          (nil, false, parent.app), (nil, true, nil), (legacy.slug, false, legacy.slug),
-        ]
-        for (app, skipInheritance, expected) in choices {
-          new.app = app
-          new.createsWithoutApp = skipInheritance
-          let request = new.keepingCreationChoices(app: app == nil ? nil : legacy, parent: parent)
+        var withoutApp = new
+        withoutApp.createsWithoutApp = true
+        var withLegacyApp = new
+        withLegacyApp.app = legacy.slug
+        let choices = [(new, parent.app), (withoutApp, nil), (withLegacyApp, legacy.slug)]
+        for (fields, expected) in choices {
+          let request = fields.keepingCreationChoices(app: legacy, parent: parent)
           let receipt = try writer.perform(.createTask(request), workspace: "acme")
           guard case .createdTask(let ref) = receipt else {
             Issue.record("Expected a created task reference")

@@ -1,4 +1,4 @@
-import Accessibility
+import AppKit
 import SwiftUI
 
 /// A task-form choice stays in the draft until a row or explicit action is chosen.
@@ -8,10 +8,10 @@ struct TaskSearchPicker: View {
   let choices: [TaskPickerChoice]
   var selected: TaskPickerChoice?
   var pinned: [TaskPickerChoice] = []
-  var additionalChoice: ((String) -> TaskPickerChoice?)? = nil
-  var manualReference: ((String) -> String?)? = nil
+  var additionalChoice: ((String) -> TaskPickerChoice?)?
+  var manualReference: ((String) -> String?)?
   @Binding var expanded: Bool
-  let choose: (TaskPickerChoice.ID) -> Void
+  let choose: (TaskPickerChoice.Key) -> Void
 
   @State private var query = ""
   @State private var reference = ""
@@ -108,15 +108,14 @@ struct TaskSearchPicker: View {
       }
     }.onChange(of: query) {
       cursor = TaskPickerCursor()
-      announce(results.count)
     }.onChange(of: results.count) {
-      if query.isEmpty { announce(results.count) }
+      announce(results.count)
     }.onChange(of: field) {
       if field == .search { announce(results.count) }
     }
   }
 
-  private func resultList(_ choices: [TaskPickerChoice], active: TaskPickerChoice.ID?) -> some View
+  private func resultList(_ choices: [TaskPickerChoice], active: TaskPickerChoice.Key?) -> some View
   {
     ScrollViewReader { proxy in
       ScrollView {
@@ -175,7 +174,7 @@ struct TaskSearchPicker: View {
         .onKeyPress(keys: [.return, .escape]) { key in
           guard key.modifiers.isEmpty else { return .ignored }
           if key.key == .escape {
-            backToSearch()
+            expanded = false
           } else if let candidate {
             select(.reference(candidate))
           }
@@ -198,9 +197,7 @@ struct TaskSearchPicker: View {
       if let active = cursor.active(in: ids, defaultToFirst: defaultToFirst),
         let row = choices.first(where: { $0.id == active })
       {
-        AccessibilityNotification.Announcement(
-          [row.title, row.detail].compactMap { $0 }.joined(separator: ", ")
-        ).post()
+        announce([row.title, row.detail].compactMap { $0 }.joined(separator: ", "))
       }
     case .return:
       if let active = cursor.active(in: ids, defaultToFirst: defaultToFirst) { select(active) }
@@ -212,11 +209,17 @@ struct TaskSearchPicker: View {
 
   private func announce(_ count: Int) {
     guard field == .search else { return }
-    let message = count == 1 ? "1 result" : "\(count) results"
-    AccessibilityNotification.Announcement(message).post()
+    announce(count == 1 ? "1 result" : "\(count) results")
   }
 
-  private func select(_ id: TaskPickerChoice.ID) {
+  private func announce(_ message: String) {
+    guard let window = NSApp.keyWindow else { return }
+    NSAccessibility.post(
+      element: window, notification: .announcementRequested,
+      userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+  }
+
+  private func select(_ id: TaskPickerChoice.Key) {
     if id == .manual {
       enteringReference = true
       field = .reference
@@ -248,9 +251,8 @@ struct TaskSheetFields<Content: View>: View {
 
   var body: some View {
     ScrollView {
-      content().padding(3).onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
-        height = $0
-      }
+      content().padding(3).onGeometryChange(
+        for: CGFloat.self, of: { $0.size.height }, action: { height = $0 })
     }.frame(height: min(height, 470)).padding(.horizontal, -3)
       .scrollBounceBehavior(.basedOnSize)
   }

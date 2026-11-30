@@ -2,7 +2,7 @@ import Foundation
 import SiltaAppSupport
 
 struct TaskPickerChoice: Equatable, Identifiable {
-  enum ID: Hashable {
+  enum Key: Hashable {
     case value(String)
     case none
     case inheritApp
@@ -13,12 +13,12 @@ struct TaskPickerChoice: Equatable, Identifiable {
 
   static let visibleRows = 4
 
-  let id: ID
+  let id: Key
   let title: String
-  var detail: String? = nil
-  var icon: String? = nil
+  let detail: String?
+  let icon: String?
 
-  init(id: ID, title: String, detail: String? = nil, icon: String? = nil) {
+  init(id: Key, title: String, detail: String? = nil, icon: String? = nil) {
     self.id = id
     self.title = title
     self.detail = detail
@@ -60,7 +60,7 @@ struct TaskPickerChoice: Equatable, Identifiable {
   }
 }
 
-extension TaskPickerChoice.ID {
+extension TaskPickerChoice.Key {
   var value: String? {
     guard case .value(let value) = self else { return nil }
     return value
@@ -68,14 +68,14 @@ extension TaskPickerChoice.ID {
 }
 
 struct TaskPickerCursor {
-  private var highlight: TaskPickerChoice.ID?
+  private var highlight: TaskPickerChoice.Key?
 
-  func active(in ids: [TaskPickerChoice.ID], defaultToFirst: Bool = true) -> TaskPickerChoice.ID? {
+  func active(in ids: [TaskPickerChoice.Key], defaultToFirst: Bool = true) -> TaskPickerChoice.Key? {
     if let highlight, ids.contains(highlight) { return highlight }
     return defaultToFirst ? ids.first : nil
   }
 
-  mutating func move(_ offset: Int, in ids: [TaskPickerChoice.ID], defaultToFirst: Bool = true) {
+  mutating func move(_ offset: Int, in ids: [TaskPickerChoice.Key], defaultToFirst: Bool = true) {
     guard let current = active(in: ids, defaultToFirst: defaultToFirst),
       let index = ids.firstIndex(of: current)
     else {
