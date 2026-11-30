@@ -17,9 +17,9 @@ struct TaskSearchPicker: View {
   @State private var reference = ""
   @State private var enteringReference = false
   @State private var cursor = TaskPickerCursor()
-  @FocusState private var field: Field?
-
-  private enum Field { case search, reference }
+  @State private var searchFocused = false
+  @State private var focusRequest = 0
+  @FocusState private var referenceFocused: Bool
   private let rowHeight: CGFloat = 36
 
   var body: some View {
@@ -30,11 +30,7 @@ struct TaskSearchPicker: View {
         if enteringReference { referenceField } else { search }
       }
     }.onChange(of: expanded, initial: true) {
-      if expanded {
-        field = .search
-      } else {
-        clear()
-      }
+      if !expanded { clear() }
     }
   }
 
@@ -67,15 +63,16 @@ struct TaskSearchPicker: View {
       HStack(spacing: 6) {
         Image(systemName: "magnifyingglass").foregroundStyle(Color("SecondaryInk"))
           .accessibilityHidden(true)
-        TextField("Search " + title.lowercased(), text: $query, prompt: Text(prompt))
-          .textFieldStyle(.plain).focused($field, equals: .search)
-          .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape]) { key in
-            handle(key, choices: matches, defaultToFirst: !results.isEmpty)
-          }
+        TaskPickerSearchField(
+          label: "Search " + title.lowercased(), prompt: prompt, text: $query,
+          focused: $searchFocused, focusRequest: focusRequest
+        ) { command in
+          handle(command, choices: matches, defaultToFirst: !results.isEmpty)
+        }.frame(height: 16)
         if !query.isEmpty {
           Button {
             query = ""
-            field = .search
+            focusRequest += 1
           } label: {
             Image(systemName: "xmark.circle.fill").foregroundStyle(Color("SecondaryInk"))
           }.buttonStyle(.plain).accessibilityLabel("Clear search")
@@ -84,7 +81,7 @@ struct TaskSearchPicker: View {
         .background(Color("Card"), in: .rect(cornerRadius: 6))
         .overlay(
           RoundedRectangle(cornerRadius: 6).strokeBorder(
-            field == .search ? Color.accentColor : Color("PaneBorder")))
+            searchFocused ? Color.accentColor : Color("PaneBorder")))
       if results.isEmpty {
         Text(
           query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -110,8 +107,8 @@ struct TaskSearchPicker: View {
       cursor = TaskPickerCursor()
     }.onChange(of: results.count) {
       announce(results.count)
-    }.onChange(of: field) {
-      if field == .search { announce(results.count) }
+    }.onChange(of: searchFocused) {
+      if searchFocused { announce(results.count) }
     }
   }
 
@@ -136,7 +133,7 @@ struct TaskSearchPicker: View {
 
   private func row(_ choice: TaskPickerChoice, highlighted: Bool) -> some View {
     let committed = selected?.id == choice.id
-    let active = highlighted && field == .search
+    let active = highlighted && searchFocused
     return Button {
       select(choice.id)
     } label: {
@@ -170,7 +167,7 @@ struct TaskSearchPicker: View {
     return HStack {
       Button("Back to search", systemImage: "chevron.left") { backToSearch() }.labelStyle(.iconOnly)
       TextField(title + " reference", text: $reference)
-        .textFieldStyle(.roundedBorder).focused($field, equals: .reference)
+        .textFieldStyle(.roundedBorder).focused($referenceFocused)
         .onKeyPress(keys: [.return, .escape]) { key in
           guard key.modifiers.isEmpty else { return .ignored }
           if key.key == .escape {
@@ -187,28 +184,25 @@ struct TaskSearchPicker: View {
   }
 
   private func handle(
-    _ press: KeyPress, choices: [TaskPickerChoice], defaultToFirst: Bool
-  ) -> KeyPress.Result {
-    guard press.modifiers.isEmpty else { return .ignored }
+    _ command: TaskPickerSearchField.Command, choices: [TaskPickerChoice], defaultToFirst: Bool
+  ) {
     let ids = choices.map(\.id)
-    switch press.key {
-    case .upArrow, .downArrow:
-      cursor.move(press.key == .upArrow ? -1 : 1, in: ids, defaultToFirst: defaultToFirst)
+    switch command {
+    case .up, .down:
+      cursor.move(command == .up ? -1 : 1, in: ids, defaultToFirst: defaultToFirst)
       if let active = cursor.active(in: ids, defaultToFirst: defaultToFirst),
         let row = choices.first(where: { $0.id == active })
       {
         announce([row.title, row.detail].compactMap { $0 }.joined(separator: ", "))
       }
-    case .return:
+    case .choose:
       if let active = cursor.active(in: ids, defaultToFirst: defaultToFirst) { select(active) }
-    case .escape: expanded = false
-    default: return .ignored
+    case .close: expanded = false
     }
-    return .handled
   }
 
   private func announce(_ count: Int) {
-    guard field == .search else { return }
+    guard searchFocused else { return }
     announce(count == 1 ? "1 result" : "\(count) results")
   }
 
@@ -222,7 +216,7 @@ struct TaskSearchPicker: View {
   private func select(_ id: TaskPickerChoice.Key) {
     if id == .manual {
       enteringReference = true
-      field = .reference
+      referenceFocused = true
     } else {
       choose(id)
       expanded = false
@@ -232,11 +226,11 @@ struct TaskSearchPicker: View {
   private func backToSearch() {
     reference = ""
     enteringReference = false
-    field = .search
   }
 
   private func clear() {
-    field = nil
+    searchFocused = false
+    referenceFocused = false
     query = ""
     reference = ""
     enteringReference = false
