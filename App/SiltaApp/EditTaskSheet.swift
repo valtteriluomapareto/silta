@@ -59,9 +59,9 @@ struct EditTaskSheet: View {
         Text(editor.original.ref + " · " + editor.workspaceName)
           .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color("TideText"))
       }
-      TaskSheetFields {
+      TaskSheetFields { scroll in
         TaskFormFields(
-          draft: $editor.draft, apps: editor.apps, parents: editor.parents,
+          draft: $editor.draft, apps: editor.apps, parents: editor.parents, scroll: scroll,
           openingParent: editor.original.detail?.parent,
           canMoveApp: editor.canMoveApp
         ).disabled(sending)

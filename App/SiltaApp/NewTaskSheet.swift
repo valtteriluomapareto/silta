@@ -28,9 +28,11 @@ struct NewTaskSheet: View {
         Text("Your tasks go straight to Todo. An agent picks them up by priority.")
           .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
       }
-      TaskSheetFields {
-        TaskFormFields(draft: $task, apps: opening.apps, parents: opening.parents, creating: true)
-          .disabled(sending)
+      TaskSheetFields { scroll in
+        TaskFormFields(
+          draft: $task, apps: opening.apps, parents: opening.parents, scroll: scroll,
+          creating: true
+        ).disabled(sending)
       }
       if let failure = model.actions.failures[opening.id] {
         ActionFailureView(failure: failure)

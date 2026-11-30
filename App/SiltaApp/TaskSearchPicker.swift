@@ -240,14 +240,16 @@ struct TaskSearchPicker: View {
 
 /// Keeps the sheet footer visible when a picker expands.
 struct TaskSheetFields<Content: View>: View {
-  @ViewBuilder let content: () -> Content
+  @ViewBuilder let content: (ScrollViewProxy) -> Content
   @State private var height: CGFloat = 420
 
   var body: some View {
-    ScrollView {
-      content().padding(3).onGeometryChange(
-        for: CGFloat.self, of: { $0.size.height }, action: { height = $0 })
-    }.frame(height: min(height, 540)).padding(.horizontal, -3)
-      .scrollBounceBehavior(.basedOnSize)
+    ScrollViewReader { scroll in
+      ScrollView {
+        content(scroll).padding(3).onGeometryChange(
+          for: CGFloat.self, of: { $0.size.height }, action: { height = $0 })
+      }.frame(height: min(height, 540)).padding(.horizontal, -3)
+        .scrollBounceBehavior(.basedOnSize)
+    }
   }
 }

@@ -36,7 +36,7 @@ struct TaskRelationshipSheet: View {
         Text(editor.original.ref + " · " + editor.original.title).lineLimit(2)
           .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color("TideText"))
       }
-      TaskSheetFields { fields.disabled(sending) }
+      TaskSheetFields { _ in fields.disabled(sending) }
       if let failure = model.actions.failures[editor.id] {
         ActionFailureView(failure: failure)
       } else if !originalWorkspaceSelected {

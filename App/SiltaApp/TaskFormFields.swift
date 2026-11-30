@@ -5,6 +5,7 @@ struct TaskFormFields: View {
   @Binding var draft: AppTaskFields
   let apps: [AppMapApp]
   let parents: [AppTask]
+  let scroll: ScrollViewProxy
   var openingParent: AppTaskSummary?
   var creating = false
   var canMoveApp = true
@@ -41,8 +42,11 @@ struct TaskFormFields: View {
         pinned: [noParent], expanded: expanded(.parent)
       ) { choice in
         draft.parent = choice.value
-      }
+      }.id(Field.parent)
     }.onAppear { titleFocused = true }
+      .onChange(of: activePicker) {
+        if activePicker == .parent { scroll.scrollTo(Field.parent, anchor: .bottom) }
+      }
   }
 
   private var appPicker: some View {
