@@ -57,6 +57,40 @@ struct TaskBlockCommandTests {
 
 @Suite(.blockingTestWork, .timeLimit(.minutes(1)))
 struct TaskBlockPrivacyCommandTests {
+  @Test func escapedStoredBlockerIsMaskedInCurrentAndHistoricalOutput() throws {
+    try withScratchDirectory { scratch in
+      _ = try TaskCommandTests.setup(scratch)
+      func run(_ args: [String]) throws -> CLIResult {
+        try SiltaBinary.run(
+          ["--ws", "acme"] + args, in: scratch, environment: TaskBlockCommandTests.environment)
+      }
+      try #require(run(["task", "add", "Acme work", "--start"]).termination == .exit(0))
+      let written = try run([
+        "task", "block", "AC-1", "--on", "url:https://acme.invalid/?password%3Dfictional-value",
+        "--follow-up", "0d", "-m", "Await Acme’s answer",
+      ])
+      try #require(written.termination == .exit(0))
+      let commands = [
+        ["task", "show", "AC-1", "--timeline"],
+        ["inbox", "--for", "me"],
+        ["task", "start", "AC-1"],
+        ["task", "unblock", "AC-1"],
+        ["task", "block", "AC-1", "--off", "ext:missing", "-m", "Update Acme’s blockers"],
+      ]
+      withKnownIssue("A retained URL can hide credentials behind percent escapes") {
+        #expect(!written.stdout.contains("fictional-value"))
+        for command in commands {
+          for options in [[], ["--json"]] {
+            let result = try run(command + options)
+            let displayed = result.stdout + result.stderr
+            #expect(!displayed.contains("fictional-value"), "\(command + options)")
+            #expect(displayed.contains("REDACTED"), "\(command + options)")
+          }
+        }
+      }
+    }
+  }
+
   @Test func storedBlockerLabelsStayWithinTheirDisplayLine() throws {
     try withScratchDirectory { scratch in
       _ = try TaskCommandTests.setup(scratch)
