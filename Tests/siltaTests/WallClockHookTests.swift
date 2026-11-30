@@ -285,6 +285,45 @@ struct WallClockHookTests {
 }
 
 extension WallClockHookTests {
+  @Test func installedHookRunsBriefAndSharesSubsequentActor() throws {
+    try withScratchDirectory { scratch in
+      let repo = try fixture.setup(scratch)
+      try fixture.git(["checkout", "-q", "api"], repo, scratch)
+      #expect(
+        try AgentsInstallTests.apply(["install", "--claude", "--hook"], in: scratch).termination
+          == .exit(0))
+      let file = scratch.appending(path: "claude-env")
+      try Data().write(to: file)
+      let command = try AgentsHookTests.command("SessionStart", in: scratch)
+      let result = try AgentsHookTests.hook(
+        command, payload: #"{"session_id":"acme-session"}"#, in: scratch,
+        environment: ["CLAUDE_ENV_FILE": file.path], cwd: repo)
+      #expect(result.termination == .exit(0))
+      #expect(result.stderr.isEmpty)
+      let logs = scratch.appending(path: "silta-home/log")
+      let files = try FileManager.default.contentsOfDirectory(
+        at: logs, includingPropertiesForKeys: nil)
+      let entries = try files.filter { $0.pathExtension == "jsonl" }.flatMap {
+        try String(contentsOf: $0, encoding: .utf8).split(separator: "\n").map(String.init)
+      }.map(GuideContractTests.object)
+      let entry = entries.first { $0["command"] as? String == "silta agents session-start" }
+      let warnings = entry?["warnings"] as? [String] ?? []
+      let error = entry?["error_code"] as? String ?? "none"
+      #expect(result.stdout.contains("acme"), "SessionStart error: \(error), warnings: \(warnings)")
+      #expect(entry?["actor"] as? String == "agent:claude:acme-session")
+      let script =
+        ". " + shellWord(file.path) + "; " + shellWord(try SiltaBinary.url().path)
+        + " --ws acme task add 'Acme work' --start --app none --json"
+      let subsequent = try SiltaBinary.runProcess(
+        URL(filePath: "/bin/sh"), ["-c", script], in: scratch, cwd: repo,
+        environment: ["CLAUDECODE": "1"])
+      #expect(subsequent.termination == .exit(0))
+      let show = try SiltaBinary.run(
+        ["--ws", "acme", "task", "show", "AC-1", "--json"], in: scratch)
+      #expect(show.stdout.contains("agent:claude:acme-session"))
+    }
+  }
+
   private static func blockGit(_ repo: URL, on fifo: URL) throws {
     let config = repo.appending(path: ".git/config")
     var text = try String(contentsOf: config, encoding: .utf8)
