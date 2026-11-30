@@ -204,12 +204,15 @@ extension AppModel {
 
   /// Creates a todo task. With `copyPrompt`, copies the prompt that hands it to an agent once
   /// Core has created it; the app launches nothing.
-  @discardableResult func createTask(_ task: AppNewTask, copyPrompt: Bool) -> Task<Void, Never>? {
-    guard let workspace, let running = send(.createTask(task), for: Self.newTaskTarget)
+  @discardableResult func createTask(
+    _ task: AppNewTask, copyPrompt: Bool, openingTarget: ActionTarget? = nil
+  ) -> Task<Bool, Never>? {
+    guard let workspace, openingTarget == nil || target(Self.newTaskTarget) == openingTarget,
+      let running = send(.createTask(task), for: Self.newTaskTarget)
     else { return nil }
     let name = workspaceName ?? workspace
     return Task {
-      guard case .createdTask(let ref) = await running.value else { return }
+      guard case .createdTask(let ref) = await running.value else { return false }
       var prompt: String?
       if copyPrompt, let reader {
         let text = reader.agentPrompt(task: ref, workspace: workspace, name: name)
@@ -217,7 +220,22 @@ extension AppModel {
       }
       createdPrompt = prompt
       createdTask = ref
+      return true
     }
+  }
+
+  var canOpenNewTask: Bool {
+    writer != nil && visibleData?.snapshot != nil && visibleData?.map != nil
+      && newTaskOpening == nil && taskEditor == nil && taskRelationshipEditor == nil
+  }
+
+  func openNewTask() {
+    guard canOpenNewTask, let target = target(Self.newTaskTarget), let map = visibleData?.map
+    else { return }
+    actions.clearFailure(target)
+    newTaskOpening = NewTaskOpening(
+      id: target, workspaceName: workspaceName ?? target.workspace, apps: map.apps,
+      parents: taskFormParents)
   }
 
   /// The New Task sheet's own target, so one create runs at a time.
@@ -232,7 +250,7 @@ extension AppModel {
   }
 
   func openTaskEditor(_ task: AppTask) {
-    guard taskEditor == nil, taskRelationshipEditor == nil, !newTaskPresented,
+    guard taskEditor == nil, taskRelationshipEditor == nil, newTaskOpening == nil,
       task.externalRef == nil, writer != nil,
       route == .board,
       let target = target("edit:" + task.ref), boardSelection?.taskRef == task.ref
@@ -259,7 +277,7 @@ extension AppModel {
   }
 
   func openTaskRelationship(_ task: AppTask, action: TaskRelationshipAction) {
-    guard taskRelationshipEditor == nil, taskEditor == nil, !newTaskPresented, writer != nil,
+    guard taskRelationshipEditor == nil, taskEditor == nil, newTaskOpening == nil, writer != nil,
       route == .board, boardSelection?.taskRef == task.ref, action.accepts(task),
       let target = target(Self.relationshipTarget(task.ref))
     else { return }
@@ -271,15 +289,17 @@ extension AppModel {
   }
 
   func loadRelationshipOptions(_ editor: TaskRelationshipSession) async {
-    guard let reader, taskRelationshipEditor === editor else { return }
     let workspace = editor.id.workspace
-    do {
-      let options = try await Task.detached { try reader.relationshipOptions(workspace: workspace) }
-        .value
-      if taskRelationshipEditor === editor { editor.options = options }
-    } catch {
-      if taskRelationshipEditor === editor { editor.optionsUnavailable = true }
-    }
+    let kind = editor.action == .block ? AppRelationshipKind.party : .document
+    guard let reader, taskRelationshipEditor === editor, self.workspace == workspace,
+      editor.kind == kind
+    else { return }
+    await editor.loadOptions(
+      using: {
+        try await Task.detached { try reader.relationshipOptions(workspace: workspace, kind: kind) }
+          .value
+      },
+      canApply: { self.taskRelationshipEditor === editor && self.workspace == workspace })
   }
 
   @discardableResult func saveTaskRelationship() -> Task<Void, Never>? {

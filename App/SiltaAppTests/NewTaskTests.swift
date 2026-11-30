@@ -18,13 +18,15 @@
           copied.append($0)
           return true
         }
-        await model.createTask(NewTaskForm.trimmed(new), copyPrompt: true)?.value
+        let created = await model.createTask(NewTaskForm.trimmed(new), copyPrompt: true)?.value
+        #expect(created == true)
         let ref = try #require(model.createdTask)
         #expect(copied == [try #require(model.createdPrompt)])
         #expect(
           model.createdPrompt
             == reader.agentPrompt(task: ref, workspace: "acme", name: "Acme"))
-        await model.createTask(AppNewTask(title: "Second"), copyPrompt: false)?.value
+        let second = await model.createTask(AppNewTask(title: "Second"), copyPrompt: false)?.value
+        #expect(second == true)
         #expect(model.createdPrompt == nil && copied.count == 1)
         let task = try reader.task(ref, workspace: "acme")
         #expect(task.title == "Show delivery time" && task.acceptance == " - Shows the day.")
@@ -42,11 +44,41 @@
           return true
         }
         let todo = model.visibleData?.snapshot?.board.todo.count
-        await model.createTask(new, copyPrompt: true)?.value
+        let created = await model.createTask(new, copyPrompt: true)?.value
+        #expect(created == false)
         #expect(model.visibleData?.snapshot?.board.todo.count == todo)
         #expect(model.createdTask == nil && model.createdPrompt == nil)
         let target = try #require(model.target(AppModel.newTaskTarget))
         #expect(model.actions.failures[target] != nil)
+      }
+    }
+
+    @Test func aCreateFromAnEarlierWorkspaceCannotRetargetTheDraft() async throws {
+      try await fixtureModel { model, reader in
+        let opening = try #require(model.target(AppModel.newTaskTarget))
+        let other = ActionTarget(workspace: "elsewhere", ref: opening.ref)
+        let new = AppNewTask(title: "Keep this draft")
+        #expect(model.createTask(new, copyPrompt: false, openingTarget: other) == nil)
+        #expect(model.createdTask == nil)
+        #expect(
+          try !reader.snapshot(workspace: "acme").board.todo.contains { $0.title == new.title })
+      }
+    }
+
+    @Test func newTaskCapturesChoicesOnlyAfterTheSelectedWorkspaceLoads() async throws {
+      try await fixtureModel { model, _ in
+        let loading = model.selectWorkspace("elsewhere")
+        #expect(!model.canOpenNewTask)
+        model.openNewTask()
+        #expect(model.newTaskOpening == nil)
+        await loading.value
+        await model.selectWorkspace("acme").value
+        #expect(model.canOpenNewTask)
+        model.openNewTask()
+        let opening = try #require(model.newTaskOpening)
+        #expect(opening.id.workspace == "acme")
+        #expect(opening.apps.contains { $0.slug == "acme-web" })
+        #expect(opening.parents.contains { $0.ref == "AC-15" })
       }
     }
 

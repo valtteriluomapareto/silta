@@ -86,16 +86,7 @@ extension TaskService {
     let parent = try draft.parent.map { ref in
       try Self.named("parent") { try Self.lookup(ref, workspace: workspace, in: db) }
     }
-    if let parent { try Self.validateParent(parent) }
-    if draft.app == nil, let parent, parent.app != creation.app {
-      throw TaskError.changed(parent.ref)
-    }
-    let app = try creation.app.map {
-      try Self.namedSlug(.app, $0, workspace: ws, in: db)
-    }
-    if let app, try Self.repoPath(app: app.id, in: db) != creation.path {
-      throw TaskError.changed(nil)
-    }
+    let app = try Self.creationApp(creation, parent: parent, workspaceID: ws, in: db)
     var status = override ?? creationStatus(parent: parent, start: draft.start)
     var consent: HumanApproval?
     if override == nil, status == "proposed" {
@@ -129,6 +120,32 @@ extension TaskService {
     var result = try created(creation, seq: seq, status: status, workspace: ws, in: db)
     result.warnings += warnings
     return (result, consent)
+  }
+
+  private static func creationApp(
+    _ creation: TaskCreation, parent: TaskDetails?, workspaceID: Int64, in db: Database
+  ) throws -> WorkspaceSlugs.Resolved? {
+    let draft = creation.draft
+    if let expected = draft.expectedParentUID, let ref = draft.parent,
+      parent?.uid.utf8.elementsEqual(expected.utf8) != true
+    {
+      throw TaskError.edited(ref)
+    }
+    if let parent { try validateParent(parent) }
+    if draft.app == nil, let parent, parent.app != creation.app {
+      throw TaskError.changed(parent.ref)
+    }
+    let app = try creation.app.map { try namedSlug(.app, $0, workspace: workspaceID, in: db) }
+    if let expected = draft.expectedAppUID {
+      let uid = try app.flatMap {
+        try String.fetchOne(db, sql: "SELECT uid FROM app WHERE id=?", arguments: [$0.id])
+      }
+      guard uid?.utf8.elementsEqual(expected.utf8) == true else { throw TaskError.changed(nil) }
+    }
+    if let app, try repoPath(app: app.id, in: db) != creation.path {
+      throw TaskError.changed(nil)
+    }
+    return app
   }
 
   /// The created task's receipt; an inherited app is named in its text, not its data.
@@ -208,7 +225,7 @@ extension TaskService {
   private func appSlug(_ draft: TaskDraft, parent: TaskDetails?) -> String? {
     switch draft.app {
     case nil: return parent?.app
-    case TaskDraft.noneApp?: return nil
+    case TaskDraft.noneApp? where draft.expectedAppUID == nil: return nil
     case let app?: return app
     }
   }

@@ -124,8 +124,10 @@ public struct AppWriter: Sendable {
       var draft = TaskDraft(title: task.title)
       draft.description = task.description
       draft.acceptance = task.acceptance
-      draft.app = task.app
+      draft.app = task.createsWithoutApp ? TaskDraft.noneApp : task.app
       draft.parent = task.parent
+      draft.expectedAppUID = task.creationAppUID
+      draft.expectedParentUID = task.creationParentUID
       draft.priority = task.priority
       return .createdTask(try service.addUnstarted(draft).ref)
     case .editTask(let edit):

@@ -70,7 +70,7 @@ final class AppModel {
   var taskRelationshipEditor: TaskRelationshipSession?
   var taskRelationshipNotice: TaskRelationshipNotice?
   /// The New Task sheet is open (⌘N).
-  var newTaskPresented = false
+  var newTaskOpening: NewTaskOpening?
   /// Writes copied text; tests replace it so they never touch the real pasteboard.
   @ObservationIgnored var pasteboard: @MainActor (String) -> Bool = {
     CopyValue.writeToPasteboard($0)

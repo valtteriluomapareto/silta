@@ -33,7 +33,9 @@ struct AppShellView: View {
             compactSearch: model.route == .docs && windowWidth < 1200)
         }
     }
-    .sheet(isPresented: $model.newTaskPresented) { NewTaskSheet(model: model) }
+    .sheet(item: $model.newTaskOpening) { opening in
+      NewTaskSheet(model: model, opening: opening)
+    }
     .sheet(item: $model.taskEditor) { editor in
       EditTaskSheet(model: model, editor: editor)
     }

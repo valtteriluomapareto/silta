@@ -1,6 +1,13 @@
 import SiltaAppSupport
 import SwiftUI
 
+struct NewTaskOpening: Identifiable {
+  let id: ActionTarget
+  let workspaceName: String
+  let apps: [AppMapApp]
+  let parents: [AppTask]
+}
+
 /// The human creates a todo task and can copy a prompt to hand it to an agent. The app only
 /// copies the prompt and never launches an agent (D4).
 struct NewTaskSheet: View {
@@ -8,44 +15,54 @@ struct NewTaskSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var task = AppNewTask(title: "")
   @State private var copyPrompt = true
-  private var target: ActionTarget? { model.target(AppModel.newTaskTarget) }
-  private var sending: Bool { target.map { model.actions.isSending($0) } ?? false }
+  let opening: NewTaskOpening
+
+  private var sending: Bool { model.actions.isSending(opening.id) }
+  private var originalWorkspaceSelected: Bool { model.target(AppModel.newTaskTarget) == opening.id }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       VStack(alignment: .leading, spacing: 2) {
-        Text("New task in " + (model.workspaceName ?? model.workspace ?? ""))
+        Text("New task in " + opening.workspaceName)
           .font(.system(size: 17, weight: .bold))
         Text("Your tasks go straight to Todo. An agent picks them up by priority.")
           .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
       }
-      TaskFormFields(
-        draft: $task, apps: model.visibleData?.map?.apps ?? [], parents: model.taskFormParents,
-        creating: true)
-      if let failure = target.flatMap({ model.actions.failures[$0] }) {
+      TaskSheetFields { scroll in
+        TaskFormFields(
+          draft: $task, apps: opening.apps, parents: opening.parents, scroll: scroll,
+          creating: true
+        ).disabled(sending)
+      }
+      if let failure = model.actions.failures[opening.id] {
         ActionFailureView(failure: failure)
+      } else if !originalWorkspaceSelected {
+        Text("The original workspace is no longer selected. Your draft is still here.")
+          .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
       }
       Divider()
       HStack {
         Toggle("Copy agent prompt after creating", isOn: $copyPrompt).toggleStyle(.checkbox)
-          .font(.system(size: 12))
+          .font(.system(size: 12)).disabled(sending)
         Spacer()
-        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(sending)
         Button(sending ? "Creating…" : "Create task") { create() }
           .keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
-          .disabled(!NewTaskForm.canCreate(task) || sending)
+          .disabled(!NewTaskForm.canCreate(task) || sending || !originalWorkspaceSelected)
       }
     }.padding(22).frame(width: 560)
-      .onAppear {
-        if let target { model.actions.clearFailure(target) }
-      }
+      .interactiveDismissDisabled(sending)
+
   }
 
   private func create() {
-    let request = NewTaskForm.trimmed(task)
+    let request = NewTaskForm.trimmed(task).keepingCreationChoices(
+      app: opening.apps.first { $0.slug == task.app },
+      parent: opening.parents.first { $0.ref == task.parent })
+    guard let running = model.createTask(request, copyPrompt: copyPrompt, openingTarget: opening.id)
+    else { return }
     Task {
-      await model.createTask(request, copyPrompt: copyPrompt)?.value
-      if let target, model.actions.failures[target] == nil { dismiss() }
+      if await running.value { dismiss() }
     }
   }
 }
