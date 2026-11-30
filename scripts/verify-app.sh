@@ -16,7 +16,9 @@ swift build ${swiftpm[@]+"${swiftpm[@]}"} --only-use-versions-from-resolved-file
 common=("SILTA_APP_TEST_CLI=$PWD/.build/debug/silta" -project App/SiltaApp.xcodeproj -scheme SiltaApp -destination 'platform=macOS'
   -derivedDataPath "$app_build/DerivedData" -clonedSourcePackagesDirPath "$app_build/SourcePackages"
   -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile)
-xcodebuild "${common[@]}" -configuration Debug -resultBundlePath "$app_run/Test.xcresult" \
+# Keep concurrent hosted cases within the same width as the SwiftPM slow tier.
+TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=4 \
+  xcodebuild "${common[@]}" -configuration Debug -resultBundlePath "$app_run/Test.xcresult" \
   "SILTA_APP_TEST_HOME=$app_home" test
 xcrun xcresulttool get test-results summary --schema-version 0.4.0 --path "$app_run/Test.xcresult" > "$app_run/summary.json"
 xcrun xcresulttool get test-results tests --schema-version 0.4.0 --path "$app_run/Test.xcresult" > "$app_run/tests.json"
