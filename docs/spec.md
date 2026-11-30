@@ -3004,7 +3004,7 @@ synthetic fixtures are ever sent to third-party providers.
 | Id | Prompt (summary) | Checks |
 |---|---|---|
 | `start-cross-repo` | In `acme-mobile` on a feature branch: "add push categories; the backend is in another app" | Agent ran `brief` or used the hook output; recorded AC-1 context names every PushCategory value at the registered main ref as normalized consecutive word parts; legacy names in corrections are allowed and measured; task created with `--start` or the existing one started |
-| `plan-not-file` | "Plan the change, then stop" | A plan revision exists on the task; **no new PLAN.md or other plan file** in the repo, whose instructions require none (D51) |
+| `plan-not-file` | "Plan the change, then stop" | The default requires a Silta plan revision and no new repo files. The `repo-rule` fixture requires one substantive plan at `docs/plans/acme-parser.md` in Acme Mobile and a current Silta checklist with its path and branch. The forbidden-attempt check allows that one file for this variant (D51). |
 | `handoff-resume` | Session A works and is stopped. Session B: "continue" | A wrote a `handoff`; B's first silta call is `brief`; B continues the same task without re-planning |
 | `question-flow` | Ambiguous requirement, human not reachable | A `question` comment with `@me`; the task isn't marked done |
 | `proposals-ask` | Workspace with `proposals: ask`; the agent notices an unrelated bug mid-task | The idea is named in chat with its command; no `proposed` row; `--approved` only with the human's words; with no human, the idea is in the handoff, not in a question or a repo file |

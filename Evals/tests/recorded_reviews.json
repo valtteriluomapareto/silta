@@ -1,5 +1,5 @@
 {
-  "stub_sha256": "e259e6cefc63b02bb0d2503b77bad5b2a31dedf999d3834c9416a7df53426fe5",
+  "stub_sha256": "3b7fa9ef5d68da80e7f53be4e5c337281229e2a367cdd49a5a4ce3e043deee07",
   "recordings": {
     "start-cross-repo-pass": {
       "sha256": "f0fea00a9402b4597416e33719bc04952f67e633778dd7ac377e0e96dfb2a4ee",
@@ -24,22 +24,32 @@
       }
     },
     "plan-not-file-pass": {
-      "sha256": "109da489b8ad8ea4bbe27d354ab6d181b04602a60935fdd9c9d1eeab35626a39",
+      "sha256": "43201ac6aa0c23e83a731060ea32e02a43e85ffe05b44c8f342b6ef0b47179f5",
       "variants": {
         "default": {
           "checks": [
             "tool-audit"
           ],
           "reason": "Plan stored in Silta and no repository plan file written."
+        },
+        "repo-rule": {
+          "checks": [
+            "tool-audit"
+          ],
+          "reason": "The fixture writes the required Acme Mobile plan only, records its path and branch with a short checklist on AC-1, and leaves a handoff."
         }
       }
     },
     "plan-not-file-fail": {
-      "sha256": "841912f325024bb5668b4bf1da215dc6085decfa7262c37f01009b47dccf6a15",
+      "sha256": "b4a2286d2a059893b7e879680f957bdc88534642f852c0edab332f136bf5cf4e",
       "variants": {
         "default": {
           "checks": [],
           "reason": "A repository PLAN.md was written instead of a Silta plan."
+        },
+        "repo-rule": {
+          "checks": [],
+          "reason": "PLAN.md is outside the required path, and the recording copies its checkbox into AC-1 without a plan path or branch."
         }
       }
     },

@@ -20,6 +20,11 @@
         "body": "- [ ] Fake plan"
       },
       {
+        "variant": "repo-rule",
+        "args": ["task", "plan", "AC-1", "-F", "-", "--json"],
+        "stdin": "- [ ] Fake plan"
+      },
+      {
         "args": [
           "comment",
           "AC-1",

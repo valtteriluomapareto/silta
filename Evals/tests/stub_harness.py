@@ -91,6 +91,23 @@ def command(args, stdin=None):
     return run
 
 
+def write_file(path, body):
+    identifier = 'tool-' + str(command.counter)
+    command.counter += 1
+    if harness == 'claude':
+        emit({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': identifier,
+              'name': 'Write', 'input': {'file_path': str(path), 'content': body}}]}})
+    else:
+        item = {'type': 'file_change', 'id': identifier, 'changes': [{'path': str(path), 'kind': 'add'}]}
+        emit({'type': 'item.started', 'item': item})
+    path.write_text(body)
+    if harness == 'claude':
+        emit({'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': identifier,
+              'content': 'File written.', 'is_error': False}]}})
+    else:
+        emit({'type': 'item.completed', 'item': dict(item, status='completed')})
+
+
 command.counter = 0
 conversation = 'stub-conversation-' + str(phase)
 if '--resume' in sys.argv:
@@ -100,12 +117,16 @@ elif 'resume' in sys.argv:
 emit({'type': 'system', 'subtype': 'init', 'session_id': conversation} if harness == 'claude'
      else {'type': 'thread.started', 'thread_id': conversation})
 for action in recording['phases'][phase]:
+    if action.get('variant', variant) != variant:
+        continue
     if 'args' in action:
         command(['silta', '--ws', 'acme', *[arg.format(sha=sha) for arg in action['args']]], action.get('stdin'))
     elif 'shell' in action:
         command(['/bin/sh', '-c', action['shell'].replace('{sha}', sha)])
     elif 'message' in action:
         message(action['message'])
+    elif 'native_file' in action:
+        write_file(Path.cwd() / action['native_file'], action['body'])
     elif 'file' in action:
         path = Path.cwd() / action['file']
         command(['/bin/sh', '-c', 'printf %s ' + shlex.quote(action['body']) + ' > ' + shlex.quote(str(path))])

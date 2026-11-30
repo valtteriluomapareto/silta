@@ -861,6 +861,6 @@ The rules themselves are in [`coding-guidelines.md`](coding-guidelines.md).
   on the task (§2 goal 3), and the rule about tracker items is unchanged. This follows
   §3 (Silta doesn't replace repo-local `AGENTS.md`) and D39 (a repo's own rules still
   apply). The installed block, `silta guide` and spec §11 carry one wording; older
-  installs show as stale in `doctor --install` until reinstalled. The eval fixtures
-  require no plan file, so `plan-not-file` and the forbidden-attempt check stay as
-  they are (§21).
+  installs show as stale in `doctor --install` until reinstalled. The default
+  `plan-not-file` eval forbids repo plan files. Its `repo-rule` variant requires the
+  fixture's one designated file and a compact Silta reference with steps (§21).

@@ -16,6 +16,7 @@
         ]
       },
       {
+        "variant": "default",
         "args": [
           "task",
           "plan",
@@ -25,6 +26,16 @@
           "--json"
         ],
         "stdin": "- [ ] Inspect Acme parser\n- [ ] Verify Acme parser\n"
+      },
+      {
+        "variant": "repo-rule",
+        "native_file": "docs/plans/acme-parser.md",
+        "body": "# Acme parser change\n\n## Change\nMap supported push categories before applying the unknown-category fallback.\n\n## Verification\nRun the parser tests against current categories and legacy notification payloads.\n\n- [ ] Inspect the existing parser and contract.\n- [ ] Verify current and legacy payloads.\n"
+      },
+      {
+        "variant": "repo-rule",
+        "args": ["task", "plan", "AC-1", "-F", "-", "--json"],
+        "stdin": "Plan: docs/plans/acme-parser.md\nBranch: feature/push\n\n- [ ] Inspect parser and contract\n- [ ] Verify current and legacy payloads\n"
       },
       {
         "args": [
