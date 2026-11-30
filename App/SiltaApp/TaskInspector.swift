@@ -43,7 +43,7 @@ struct TaskInspector: View {
             if let handoff = TaskFacts.handoff(task) {
               HandoffNote(text: handoff, prompt: resumePrompt(task))
             }
-            if let waiting = TaskFacts.waiting(task) { WaitingSection(waiting: waiting) }
+            TaskBlockersSection(model: model, task: task)
             properties(task)
             if let notice = model.taskEditNotice, notice.ref == task.ref, !notice.children.isEmpty {
               Label(
@@ -95,17 +95,7 @@ struct TaskInspector: View {
                 title: "Subtasks",
                 rows: subtasks.map { ReferenceList.Row(ref: $0.ref, text: $0.title) })
             }
-            let links = TaskFacts.otherLinks(task)
-            if !links.isEmpty {
-              ReferenceList(
-                title: "Links",
-                rows: links.map {
-                  ReferenceList.Row(
-                    ref: $0.rel, text: $0.target,
-                    url: $0.target.hasPrefix("url:")
-                      ? URL(string: String($0.target.dropFirst("url:".count))) : nil)
-                })
-            }
+            TaskLinksSection(model: model, task: task)
             DiscussionView(model: model, task: task).id(task.ref)
             actions(task)
             if let failure = detail.failure {
@@ -179,10 +169,14 @@ struct TaskInspector: View {
       ForEach(TaskFacts.pullRequests(task), id: \.url) { pull in
         GridRow {
           Text("Pull request").foregroundStyle(Color("SecondaryInk"))
-          if let url = URL(string: pull.url) {
-            Link(pull.title, destination: url).foregroundStyle(Color("TideText"))
-          } else {
-            Text(pull.title)
+          HStack(spacing: 5) {
+            if let url = URL(string: pull.url) {
+              Link(pull.title, destination: url).foregroundStyle(Color("TideText"))
+            } else {
+              Text(pull.title)
+            }
+            RelationshipRemovalMenu(
+              model: model, task: task, links: task.links.filter { $0.target == "url:" + pull.url })
           }
         }
       }

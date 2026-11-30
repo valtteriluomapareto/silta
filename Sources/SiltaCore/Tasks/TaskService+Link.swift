@@ -6,11 +6,13 @@ extension TaskService {
   package static let relations = ["cites", "about", "source", "relates"]
 
   /// Resolves a concrete reference and inserts an idempotent typed link.
-  package func link(_ ref: String, target raw: String, relation: String = "cites") throws
-    -> TaskResult
-  {
+  package func link(
+    _ ref: String, target raw: String, relation: String = "cites",
+    relationship: TaskRelationshipScope? = nil
+  ) throws -> TaskResult {
     try validateLink(raw, relation: relation)
     let command = "silta task link " + shellWord(ref) + " '<target>' --rel " + shellWord(relation)
+    try relationship?.authorizeLink(relation, actor: environment.actor, command: command)
     let content = try linkContent(raw, command: command)
     let slug = try selected()
     let at = environment.clock.now()
@@ -19,6 +21,7 @@ extension TaskService {
       try validateClaim(task, workspace: slug, at: at)
       let target = try TaskLinkTarget.resolve(
         content.0, source: task, workspace: slug, in: tx.database)
+      try relationship?.check(task, targets: [target], in: tx.database)
       let exists =
         try Bool.fetchOne(
           tx.database,
@@ -33,7 +36,8 @@ extension TaskService {
           ]) ?? false
       var result = receipt(
         task, warnings: (content.1 ? [SecretGuard.warning] : []) + target.warnings)
-      result.target = try target.rendered(in: tx.database)
+      let rendered = try target.rendered(in: tx.database)
+      result.target = target.kind == "url" ? TaskLink.displayTarget(rendered) : rendered
       if try exists || target.hasFormerCodeLink(task, relation: relation, in: tx.database) {
         return result
       }
@@ -92,7 +96,7 @@ extension TaskService {
     }
   }
 
-  private func refreshLinkTask(_ task: TaskDetails, at: Date, in tx: StorageTransaction) throws {
+  func refreshLinkTask(_ task: TaskDetails, at: Date, in tx: StorageTransaction) throws {
     try tx.database.execute(
       sql: """
         UPDATE task

@@ -24,6 +24,9 @@ public enum AppWrite: Equatable, Sendable {
   case createTask(AppNewTask)
   /// Updates the six form fields together on the task identified by its opening snapshot.
   case editTask(AppTaskEdit)
+  case blockTask(AppTaskBlockForm)
+  case linkTask(AppTaskLinkForm)
+  case removeTaskLink(AppTaskLinkRemoval)
   /// Resolves discussion threads by their root or any post in them.
   case resolveThreads(refs: [String])
   /// Reopens resolved discussion threads.
@@ -45,7 +48,8 @@ public enum AppWrite: Equatable, Sendable {
     case .acceptAnswer: "app accept-answer"
     case .acceptProposals, .dropProposals: "app triage"
     case .unblock, .unblockAnyway: "app unblock"
-    case .snooze: "app block"
+    case .snooze, .blockTask: "app block"
+    case .linkTask, .removeTaskLink: "app link"
     case .dropTask: "app drop"
     case .markDone: "app done"
     case .triageDocuments: "app doc-triage"
@@ -61,4 +65,5 @@ public enum AppWrite: Equatable, Sendable {
 public enum AppWriteReceipt: Equatable, Sendable {
   case createdTask(String)
   case editedTask(AppTaskEditReceipt)
+  case relationshipSaved([String])
 }

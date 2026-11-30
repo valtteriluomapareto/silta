@@ -67,6 +67,8 @@ final class AppModel {
   var createdPrompt: String?
   var taskEditor: TaskEditSession?
   var taskEditNotice: TaskEditNotice?
+  var taskRelationshipEditor: TaskRelationshipSession?
+  var taskRelationshipNotice: TaskRelationshipNotice?
   /// The New Task sheet is open (⌘N).
   var newTaskPresented = false
   /// Writes copied text; tests replace it so they never touch the real pasteboard.
@@ -430,6 +432,7 @@ extension AppModel {
     docsAbout = nil
     taskDetail.clear()
     taskEditNotice = nil
+    taskRelationshipNotice = nil
     actions.selectedProposals = []
     droppingProposals = false
     actions.selectedDocuments = []

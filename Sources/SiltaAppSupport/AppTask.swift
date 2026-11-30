@@ -153,7 +153,9 @@ extension AppTask {
       submission: submission.map {
         AppSubmission(actor: SecretGuard.redacted($0.actor), at: SecretGuard.redacted($0.at))
       },
-      links: task.links.map { AppTaskLink(rel: $0.rel, target: $0.displayTarget) },
+      links: task.links.map {
+        AppTaskLink(rel: $0.rel, target: $0.displayTarget, relationship: $0.relationship)
+      },
       detail: detail,
       comments: (task.comments ?? []).map(AppComment.init),
       resolvedComments: resolved.map(AppComment.init))
@@ -200,6 +202,7 @@ public struct AppTaskLink: Equatable, Sendable {
   public let rel: String
   /// Masked canonical target reference.
   public let target: String
+  var relationship: TaskRelationshipLink?
 }
 
 extension AppTask {
