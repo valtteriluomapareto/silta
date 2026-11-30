@@ -14,7 +14,11 @@
         editor.kind = .party
         editor.text = "delivery-team"
         editor.reason = "Need confirmation."
-        editor.followUpDays = 0
+        editor.followUpDays = "invalid"
+        #expect(editor.write == nil)
+        editor.followUpDays = "-1"
+        #expect(editor.write == nil)
+        editor.followUpDays = "0"
         let saved = try #require(model.saveTaskRelationship())
         #expect(model.saveTaskRelationship() == nil)
         await saved.value

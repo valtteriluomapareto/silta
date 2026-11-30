@@ -27,7 +27,7 @@ final class TaskRelationshipSession: Identifiable {
   var selection: String?
   var text = ""
   var reason = ""
-  var followUpDays = 7
+  var followUpDays = "7"
   var relation = AppTaskLinkRelation.cites
 
   init(target: ActionTarget, action: TaskRelationshipAction, original: AppTask, tasks: [AppTask]) {
@@ -40,10 +40,11 @@ final class TaskRelationshipSession: Identifiable {
   var write: AppWrite? {
     guard let destination, action.kinds.contains(kind) else { return nil }
     if action == .block {
-      guard followUpDays >= 0 else { return nil }
+      guard let days = Int(followUpDays.trimmingCharacters(in: .whitespaces)), days >= 0
+      else { return nil }
       return .blockTask(
         AppTaskBlockForm(
-          task: original, target: destination, reason: reason, followUpDays: followUpDays))
+          task: original, target: destination, reason: reason, followUpDays: days))
     }
     return .linkTask(AppTaskLinkForm(task: original, target: destination, relation: relation))
   }
@@ -120,8 +121,10 @@ struct TaskRelationshipSheet: View {
       if editor.action == .block {
         TextField("Reason (optional)", text: $editor.reason, axis: .vertical)
           .textFieldStyle(.roundedBorder).lineLimit(2...5)
-        TextField("Follow up in days", value: $editor.followUpDays, format: .number)
-          .textFieldStyle(.roundedBorder)
+        LabeledContent("Follow up in days") {
+          TextField("Follow up in days", text: $editor.followUpDays)
+            .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 72)
+        }
         let message =
           editor.original.status == "blocked"
           ? "Adds to the current blockers and updates the reason and follow-up."
@@ -168,8 +171,8 @@ struct TaskRelationshipSheet: View {
   }
 }
 
-private extension AppRelationshipKind {
-  var title: String {
+extension AppRelationshipKind {
+  fileprivate var title: String {
     switch self {
     case .task: "Task"
     case .party: "External party"
@@ -178,7 +181,7 @@ private extension AppRelationshipKind {
     }
   }
 
-  var placeholder: String {
+  fileprivate var placeholder: String {
     switch self {
     case .task: "Task reference"
     case .party: "Party name, for example design-team"

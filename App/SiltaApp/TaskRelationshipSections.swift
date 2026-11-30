@@ -9,22 +9,27 @@ struct TaskBlockersSection: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 7) {
-      if let waiting = TaskFacts.waiting(task) {
-        WaitingSection(waiting: waiting, addBlocker: canAdd ? open : nil)
-      } else if canAdd {
-        HStack {
-          Overline("Blockers")
-          Spacer()
-          Button("Add blocker…", action: open).controlSize(.small)
-        }
-        Text("No open blockers").font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
-      }
+      blockers
       if let notice = model.taskRelationshipNotice, notice.ref == task.ref {
         ForEach(notice.lines, id: \.self) { line in
           Label(line, systemImage: "info.circle")
             .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
         }
       }
+    }
+  }
+
+  @ViewBuilder private var blockers: some View {
+    if let waiting = TaskFacts.waiting(task) {
+      let addBlocker: (() -> Void)? = canAdd ? { open() } : nil
+      WaitingSection(waiting: waiting, addBlocker: addBlocker)
+    } else if canAdd {
+      HStack {
+        Overline("Blockers")
+        Spacer()
+        Button("Add blocker…", action: open).controlSize(.small)
+      }
+      Text("No open blockers").font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
     }
   }
 
