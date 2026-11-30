@@ -1,0 +1,203 @@
+#if DEBUG
+  import Foundation
+  import GRDB
+  @testable import SiltaAppSupport
+  @testable import SiltaCore
+  import SiltaTestSupport
+  import Testing
+
+  @Suite(.blockingTestWork)
+  struct AppWriterRelationshipTests {
+    @Test func blockersKeepDependenciesAndOnlyBecomeActionableWhenDue() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        let task = try read(reader, "AC-16")
+        let dependency = try read(reader, "AC-18")
+        let writer = AppWriter(reader: reader)
+        _ = try writer.perform(
+          .blockTask(
+            AppTaskBlockForm(
+              task: task, target: AppRelationshipTarget(task: dependency), reason: "",
+              followUpDays: nil)), workspace: "acme")
+        let future = try read(reader, task.ref)
+        #expect(future.status == "blocked" && future.followUpAt == "2026-11-23")
+        #expect(future.waiting?.why == "Waiting on a blocker.")
+        let snapshot = try reader.snapshot(workspace: "acme")
+        #expect(snapshot.board.todo.first { $0.ref == task.ref }?.status == "blocked")
+        #expect(!snapshot.work.items.flatMap(\.blocked).contains { $0.ref == task.ref })
+
+        let party = AppRelationshipTarget(kind: .party, text: "design-team")
+        let result = try writer.perform(
+          .blockTask(
+            AppTaskBlockForm(
+              task: task, target: party, reason: "Needs approval on the mockup.", followUpDays: 0)),
+          workspace: "acme")
+        guard case .relationshipSaved(let warnings) = result else {
+          Issue.record("Expected the result of adding a blocker")
+          return
+        }
+        #expect(warnings.count == 1 && warnings[0].contains("ext:design-team"))
+        #expect(
+          try reader.relationshipOptions(workspace: "acme").parties.contains("ext:design-team"))
+        let url = AppRelationshipTarget(kind: .url, text: "https://acme.invalid/design")
+        _ = try writer.perform(
+          .blockTask(
+            AppTaskBlockForm(
+              task: task, target: url, reason: "Wait for the decision.", followUpDays: 0)),
+          workspace: "acme")
+        let current = try read(reader, task.ref)
+        #expect(
+          Set(current.waiting?.on ?? []) == [
+            "task:AC-18", "ext:design-team", "url:https://acme.invalid/design",
+          ])
+        #expect(current.waiting?.why == "Wait for the decision.")
+        let due = try reader.snapshot(workspace: "acme").work.items
+        #expect(due.filter { $0.kind == "due" }.flatMap(\.blocked).contains { $0.ref == task.ref })
+        let log = try logText(scratch)
+        #expect(
+          log.split(separator: "\n").filter { $0.contains("\"command\":\"app block\"") }.count == 3)
+        #expect(log.contains("\"actor\":\"human:acme\"") && !log.contains("design-team"))
+      }
+    }
+
+    @Test func linksSupportTasksDocsAndURLsAndRemoveOnlyTheSelectedRelation() throws {
+      try withScratchDirectory { scratch in
+        try AppDocsFixture.seed(home: scratch.appending(path: "silta-home"))
+        let reader = try AppWriterTests.reader(scratch)
+        let task = try read(reader, "AC-16")
+        let other = try read(reader, "AC-18")
+        let doc = try #require(
+          try reader.relationshipOptions(workspace: "acme").documents.first)
+        let taskTarget = AppRelationshipTarget(task: other)
+        try addLink(reader, task, taskTarget, .cites)
+        try addLink(reader, task, taskTarget, .relates)
+        try addLink(reader, task, AppRelationshipTarget(document: doc), .source)
+        let url = "https://acme.invalid/orders/pull/41"
+        try addLink(reader, task, AppRelationshipTarget(kind: .url, text: url), .cites)
+        try addLink(reader, other, AppRelationshipTarget(task: task), .relates)
+
+        let linked = try read(reader, task.ref)
+        let cited = try #require(
+          linked.links.first { $0.rel == "cites" && $0.target == "task:AC-18" })
+        let removal = try #require(AppTaskLinkRemoval(task: linked, link: cited))
+        try AppWriter(reader: reader).perform(.removeTaskLink(removal), workspace: "acme")
+        let remaining = try read(reader, task.ref).links
+        #expect(remaining.contains { $0.rel == "relates" && $0.target == "task:AC-18" })
+        #expect(remaining.contains { $0.rel == "source" && $0.target == doc.reference })
+        #expect(remaining.contains { $0.target == "url:" + url })
+        #expect(!remaining.contains { $0.rel == "cites" && $0.target == "task:AC-18" })
+        #expect(try read(reader, other.ref).links.contains { $0.target == "task:" + task.ref })
+        #expect(!((try logText(scratch)).contains(url)))
+      }
+    }
+
+    @Test func linkReplacementAndRepurposingRefuseTheOldRemoval() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        let task = try read(reader, "AC-16")
+        let target = AppRelationshipTarget(task: try read(reader, "AC-18"))
+        try addLink(reader, task, target, .cites)
+        try addLink(reader, task, target, .source)
+        let original = try currentRemoval(reader, task.ref)
+        try update(
+          reader,
+          """
+          UPDATE link SET uid='recreated-link' WHERE rel='cites'
+          AND from_id=(SELECT id FROM task WHERE seq=16) AND to_kind='task';
+          """)
+        try expectStaleRemoval(reader, original)
+
+        let recreated = try currentRemoval(reader, task.ref)
+        try update(reader, "UPDATE link SET rel='relates' WHERE uid='recreated-link'")
+        try expectStaleRemoval(reader, recreated)
+        let renamed = try currentRemoval(reader, task.ref, relation: "relates")
+        try update(
+          reader,
+          """
+          UPDATE link SET to_id=(SELECT id FROM task WHERE seq=15) WHERE uid='recreated-link'
+          """)
+        try expectStaleRemoval(reader, renamed)
+        let current = try read(reader, task.ref)
+        #expect(current.links.contains { $0.target == "task:AC-15" && $0.rel == "relates" })
+        #expect(current.links.contains { $0.target == "task:AC-18" && $0.rel == "source" })
+      }
+    }
+
+    @Test func invalidTargetTypesAndChangingPickedIdentitiesWriteNothing() throws {
+      try withScratchDirectory { scratch in
+        try AppDocsFixture.seed(home: scratch.appending(path: "silta-home"))
+        let reader = try AppWriterTests.reader(scratch)
+        let source = try read(reader, "AC-16")
+        let writer = AppWriter(reader: reader)
+        for target in [
+          AppRelationshipTarget(kind: .task, text: "AC-9/1"),
+          AppRelationshipTarget(kind: .document, text: "doc:order-contract@1"),
+          AppRelationshipTarget(kind: .task, text: "plan#L1"),
+          AppRelationshipTarget(kind: .url, text: "https://user:secret@acme.invalid"),
+        ] {
+          #expect(throws: AppReadError.self) {
+            try writer.perform(
+              .linkTask(AppTaskLinkForm(task: source, target: target)),
+              workspace: "acme")
+          }
+        }
+        let picked = AppRelationshipTarget(task: try read(reader, "AC-18"))
+        try update(reader, "UPDATE task SET uid='another-ac18' WHERE seq=18")
+        let conflict = try AppWriterTests.failure {
+          try writer.perform(
+            .linkTask(AppTaskLinkForm(task: source, target: picked)),
+            workspace: "acme")
+        }
+        #expect(conflict.code == .conflict)
+        #expect(try read(reader, source.ref) == source)
+      }
+    }
+
+    private func read(_ reader: AppReader, _ ref: String) throws -> AppTask {
+      try reader.task(ref, workspace: "acme")
+    }
+
+    private func addLink(
+      _ reader: AppReader, _ task: AppTask, _ target: AppRelationshipTarget,
+      _ relation: AppTaskLinkRelation
+    ) throws {
+      try AppWriter(reader: reader).perform(
+        .linkTask(AppTaskLinkForm(task: task, target: target, relation: relation)),
+        workspace: "acme")
+    }
+
+    private func currentRemoval(
+      _ reader: AppReader, _ ref: String, relation: String = "cites"
+    ) throws -> AppTaskLinkRemoval {
+      let task = try read(reader, ref)
+      let link = try #require(task.links.first { $0.rel == relation && $0.target == "task:AC-18" })
+      return try #require(AppTaskLinkRemoval(task: task, link: link))
+    }
+
+    private func expectStaleRemoval(_ reader: AppReader, _ removal: AppTaskLinkRemoval) throws {
+      let before = try countChanges(reader)
+      let failure = try AppWriterTests.failure {
+        try AppWriter(reader: reader).perform(.removeTaskLink(removal), workspace: "acme")
+      }
+      #expect(failure.code == .conflict)
+      #expect(try countChanges(reader) == before)
+    }
+
+    private func countChanges(_ reader: AppReader) throws -> Int {
+      try reader.environment.db.read { db in
+        try #require(try Int.fetchOne(db, sql: "SELECT count(*) FROM change_log"))
+      }
+    }
+
+    private func update(_ reader: AppReader, _ sql: String) throws {
+      try reader.environment.db.write { try $0.database.execute(sql: sql) }
+    }
+
+    private func logText(_ scratch: URL) throws -> String {
+      try String(
+        contentsOf: scratch.appending(path: "silta-home/log/2026-11-16.jsonl"), encoding: .utf8)
+    }
+  }
+#endif
