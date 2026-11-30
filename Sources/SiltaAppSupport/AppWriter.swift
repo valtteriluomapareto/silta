@@ -13,15 +13,15 @@ public struct AppWriter: Sendable {
 
   /// Runs one write and logs one body-free line for it. Failures throw `AppReadError`;
   /// store refusals keep their kinds and everything else keeps Core's code.
-  /// Returns the created task's reference for `createTask`, and nil for every other write.
+  /// Returns a receipt for task creation or editing.
   /// The app sends every write through `send`; writes that close a task need it.
   @discardableResult
-  public func perform(_ write: AppWrite, workspace: String) throws -> String? {
+  public func perform(_ write: AppWrite, workspace: String) throws -> AppWriteReceipt? {
     let started = base.clock.now()
     var failure: ErrorCode?
     defer { log(write, workspace: workspace, started: started, failure: failure) }
     do {
-      return try AppReader.checked(home: base.home.url) { () throws -> String? in
+      return try AppReader.checked(home: base.home.url) {
         try run(write, service: openService(workspace))
       }
     } catch let error as AppReadError {
@@ -32,7 +32,7 @@ public struct AppWriter: Sendable {
 
   /// Runs any write, including those that close a task, which Core runs asynchronously.
   @discardableResult
-  public func send(_ write: AppWrite, workspace: String) async throws -> String? {
+  public func send(_ write: AppWrite, workspace: String) async throws -> AppWriteReceipt? {
     if case .triageDocuments(let accept, let reject) = write {
       return try await logged(write, workspace: workspace) {
         let environment = environment()
@@ -78,7 +78,7 @@ public struct AppWriter: Sendable {
 
   /// Runs an asynchronous write with one body-free log line and the viewer's error mapping.
   private func logged(_ write: AppWrite, workspace: String, _ body: () async throws -> Void)
-    async throws -> String?
+    async throws -> AppWriteReceipt?
   {
     let started = base.clock.now()
     var failure: ErrorCode?
@@ -112,7 +112,7 @@ public struct AppWriter: Sendable {
     return TaskService(environment: environment, workspace: workspace)
   }
 
-  private func run(_ write: AppWrite, service: TaskService) throws -> String? {
+  private func run(_ write: AppWrite, service: TaskService) throws -> AppWriteReceipt? {
     switch write {
     case .answer, .comment, .resolveThreads, .reopenThreads, .acceptAnswer:
       try discuss(write, service: service)
@@ -127,7 +127,12 @@ public struct AppWriter: Sendable {
       draft.app = task.app
       draft.parent = task.parent
       draft.priority = task.priority
-      return try service.addUnstarted(draft).ref
+      return .createdTask(try service.addUnstarted(draft).ref)
+    case .editTask(let edit):
+      let movement = try service.editFields(edit.value)
+      return .editedTask(
+        AppTaskEditReceipt(
+          childrenOnPreviousApp: movement?.childrenOnPreviousApp ?? []))
     }
     return nil
   }

@@ -41,7 +41,7 @@ extension TaskService {
     }
   }
 
-  private func ensureAppEditAllowed(_ task: TaskDetails, workspace: String, at: Date) throws {
+  func ensureAppEditAllowed(_ task: TaskDetails, workspace: String, at: Date) throws {
     if let external = task.externalRef {
       let error = TaskError.promoted(task.ref, external: external)
       throw CommandFailure(
@@ -58,7 +58,7 @@ extension TaskService {
     }
   }
 
-  private struct AppEdit {
+  struct AppEdit {
     let task: TaskDetails
     let destination: WorkspaceSlugs.Resolved?
     let command: String
@@ -68,7 +68,7 @@ extension TaskService {
     var changed: Bool { task.appID != destination?.id }
   }
 
-  private static func appDestination(_ name: String, task: TaskDetails, in db: Database)
+  static func appDestination(_ name: String, task: TaskDetails, in db: Database)
     throws -> WorkspaceSlugs.Resolved
   {
     guard WorkspaceConfig.isValidIdentifier(name) else {
@@ -84,7 +84,7 @@ extension TaskService {
     }
   }
 
-  private func applyAppEdit(
+  func applyAppEdit(
     _ edit: AppEdit, at: Date, in tx: StorageTransaction
   ) throws -> TaskAppChange {
     let task = edit.task

@@ -2,6 +2,7 @@
   import Foundation
   @testable import SiltaApp
   import SiltaAppSupport
+  import Synchronization
   import Testing
 
   @MainActor struct NewTaskTests {
@@ -46,6 +47,73 @@
         #expect(model.createdTask == nil && model.createdPrompt == nil)
         let target = try #require(model.target(AppModel.newTaskTarget))
         #expect(model.actions.failures[target] != nil)
+      }
+    }
+
+    @Test func taskEditorKeepsItsDraftAndOnlyClosesAfterTheAcceptedSave() async throws {
+      try await fixtureModel { model, reader in
+        model.inspect(task: "AC-16")
+        await model.loadTaskDetail()
+        let opening = try #require(model.taskDetail.value)
+        model.openTaskEditor(opening)
+        let editor = try #require(model.taskEditor)
+        editor.draft.title = "Keep the local draft"
+
+        var elsewhere = AppTaskFields(opening)
+        elsewhere.title = "Concurrent Acme edit"
+        _ = try AppWriter(reader: reader).perform(
+          .editTask(AppTaskEdit(original: opening, fields: elsewhere)), workspace: "acme")
+        let first = try #require(model.saveTaskEdit())
+        #expect(model.saveTaskEdit() == nil)
+        await first.value
+        #expect(model.taskEditor === editor && editor.draft.title == "Keep the local draft")
+        #expect(model.taskDetail.value?.title == elsewhere.title)
+        await model.saveTaskEdit()?.value
+        #expect(model.taskEditor === editor && editor.draft.title == "Keep the local draft")
+
+        model.taskEditor = nil
+        model.openTaskEditor(try #require(model.taskDetail.value))
+        let fresh = try #require(model.taskEditor)
+        fresh.draft.title = "Save after review"
+        await model.saveTaskEdit()?.value
+        #expect(model.taskEditor == nil)
+        #expect(model.taskDetail.value?.title == fresh.draft.title)
+        #expect(
+          model.visibleData?.snapshot?.board.todo.contains { $0.title == fresh.draft.title } == true
+        )
+      }
+    }
+
+    @Test func taskEditorStaysBoundToItsDraftWhenTheWorkspaceDisappears() async throws {
+      try await fixtureModel { _, reader in
+        let displaced = Mutex(false)
+        let session = AppReadSession(reader: reader, now: { AppV2Fixture.now })
+        let model = AppModel(
+          reader: reader, now: { AppV2Fixture.now },
+          writer: { _, _ in
+            displaced.withLock { $0 = true }
+            throw CancellationError()
+          },
+          load: { previous, workspace, force in
+            if displaced.withLock({ $0 }) {
+              return AppLoadedData(
+                workspaces: [], workspace: "elsewhere", snapshot: nil, map: nil, version: 2,
+                checkedAt: AppV2Fixture.now)
+            }
+            return try session.load(previous: previous, workspace: workspace, force: force)
+          })
+        await model.refresh().value
+        model.inspect(task: "AC-16")
+        await model.loadTaskDetail()
+        model.openTaskEditor(try #require(model.taskDetail.value))
+        let editor = try #require(model.taskEditor)
+        editor.draft.title = "Keep this draft"
+        let save = try #require(model.saveTaskEdit())
+        await save.value
+        #expect(model.workspace == "elsewhere")
+        #expect(model.taskEditor === editor && editor.draft.title == "Keep this draft")
+        #expect(model.actions.failures[editor.id] != nil)
+        #expect(model.saveTaskEdit() == nil)
       }
     }
 

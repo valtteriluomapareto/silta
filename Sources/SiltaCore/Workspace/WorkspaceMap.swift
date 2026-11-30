@@ -5,6 +5,8 @@ import GRDB
 package struct WorkspaceMap: Sendable {
   /// App properties used by the viewer.
   package struct App: Sendable {
+    /// Stable identity for an app selected from a previously read map.
+    package let uid: String
     /// App identity.
     package let slug: String
     /// Display name.
@@ -85,7 +87,7 @@ package struct WorkspaceMap: Sendable {
     ).map { row in
       guard let slug = try row.strictText("slug_bytes") else { throw StorageError.corrupt }
       return App(
-        slug: slug, name: row["name"], repo: row["repo_slug"], ref: row["ref"],
+        uid: row["uid"], slug: slug, name: row["name"], repo: row["repo_slug"], ref: row["ref"],
         productionRef: row["prod_ref"], subpath: row["subpath"], summary: row["summary"],
         lifecycle: row["lifecycle"])
     }

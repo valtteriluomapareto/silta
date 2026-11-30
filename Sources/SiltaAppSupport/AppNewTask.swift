@@ -1,12 +1,14 @@
-/// What the New Task sheet sends: a human's task goes straight to todo (D38).
-public struct AppNewTask: Equatable, Sendable {
+import SiltaCore
+
+/// The fields shared by the New Task and Edit Task sheets.
+public struct AppTaskFields: Equatable, Sendable {
   /// The required title.
   public var title: String
   /// Optional Markdown description.
   public var description = ""
   /// Optional Markdown acceptance criteria.
   public var acceptance = ""
-  /// An app slug; nil inherits the parent's app, or none.
+  /// An app slug. Nil inherits on creation and clears the app on edit.
   public var app: String?
   /// A parent task reference, for a subtask.
   public var parent: String?
@@ -17,4 +19,46 @@ public struct AppNewTask: Equatable, Sendable {
   public init(title: String) {
     self.title = title
   }
+
+  /// Captures an existing task's editable values.
+  public init(_ task: AppTask) {
+    self.init(title: task.title)
+    description = task.description
+    acceptance = task.acceptance
+    app = task.app
+    parent = task.parent
+    priority = task.priority
+  }
+
+  public static func == (left: Self, right: Self) -> Bool { left.core == right.core }
+
+  var core: TaskEditFields {
+    TaskEditFields(
+      title: title, description: description, acceptance: acceptance, priority: priority,
+      app: app, parent: parent)
+  }
+}
+
+/// The values used to create a human's todo task.
+public typealias AppNewTask = AppTaskFields
+
+/// An edit and the task and options seen when the form was opened.
+public struct AppTaskEdit: Equatable, Sendable {
+  let value: TaskFieldEdit
+
+  /// Protects opening values and destinations against concurrent edits or reused identities.
+  public init(
+    original: AppTask, fields: AppTaskFields, app: AppMapApp? = nil, parent: AppTask? = nil
+  ) {
+    value = TaskFieldEdit(
+      ref: original.ref, taskUID: original.storedUID, baseline: AppTaskFields(original).core,
+      fields: fields.core, appUID: app?.slug == fields.app ? app?.storedUID : nil,
+      parentUID: parent?.ref == fields.parent ? parent?.storedUID : nil)
+  }
+}
+
+/// A committed edit's notices for the inspector.
+public struct AppTaskEditReceipt: Equatable, Sendable {
+  /// Direct open children that retained the task's previous app.
+  public let childrenOnPreviousApp: [String]
 }

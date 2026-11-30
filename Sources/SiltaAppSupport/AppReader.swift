@@ -115,7 +115,7 @@ public struct AppReader: Sendable {
           AppMapApp(
             slug: $0.slug, name: $0.name, repo: $0.repo, ref: $0.ref,
             productionRef: $0.productionRef, subpath: $0.subpath, summary: $0.summary,
-            lifecycle: $0.lifecycle, attachment: "app:" + $0.slug)
+            lifecycle: $0.lifecycle, attachment: "app:" + $0.slug, storedUID: $0.uid)
         },
         services: map.services.map {
           AppMapService(
