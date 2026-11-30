@@ -15,8 +15,8 @@ struct TaskPickerSearchField: NSViewRepresentable {
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-  func makeNSView(context: Context) -> NSTextField {
-    let field = NSTextField()
+  func makeNSView(context: Context) -> SearchTextField {
+    let field = SearchTextField()
     field.isEditable = true
     field.isSelectable = true
     field.isBezeled = false
@@ -30,7 +30,7 @@ struct TaskPickerSearchField: NSViewRepresentable {
     return field
   }
 
-  func updateNSView(_ field: NSTextField, context: Context) {
+  func updateNSView(_ field: SearchTextField, context: Context) {
     let coordinator = context.coordinator
     coordinator.input = self
     field.isEnabled = enabled
@@ -39,9 +39,29 @@ struct TaskPickerSearchField: NSViewRepresentable {
     field.setAccessibilityLabel(label)
     if coordinator.focusRequest != focusRequest {
       coordinator.focusRequest = focusRequest
-      Task { @MainActor [weak field] in
-        guard let field, let window = field.window, window.makeFirstResponder(field) else { return }
-        coordinator.input.focused = true
+      field.requestFocus()
+    }
+  }
+
+  final class SearchTextField: NSTextField {
+    private var focusPending = false
+
+    func requestFocus() {
+      focusPending = true
+      focusWhenAttached()
+    }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      focusWhenAttached()
+    }
+
+    private func focusWhenAttached() {
+      guard focusPending, window != nil else { return }
+      Task { @MainActor [weak self] in
+        guard let self, focusPending, let window, window.makeFirstResponder(self) else { return }
+        focusPending = false
+        (delegate as? Coordinator)?.input.focused = true
       }
     }
   }

@@ -247,7 +247,7 @@ struct TaskSheetFields<Content: View>: View {
     ScrollView {
       content().padding(3).onGeometryChange(
         for: CGFloat.self, of: { $0.size.height }, action: { height = $0 })
-    }.frame(height: min(height, 470)).padding(.horizontal, -3)
+    }.frame(height: min(height, 540)).padding(.horizontal, -3)
       .scrollBounceBehavior(.basedOnSize)
   }
 }

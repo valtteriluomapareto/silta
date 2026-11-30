@@ -32,7 +32,7 @@ struct TaskPickerChoice: Equatable, Identifiable {
   }
 
   init(app: AppMapApp) {
-    self.init(id: .value(app.slug), title: app.name, detail: app.slug)
+    self.init(id: .value(app.slug), title: app.name, detail: app.name == app.slug ? nil : app.slug)
   }
 
   static func matches(_ choices: [Self], query: String) -> [Self] {
