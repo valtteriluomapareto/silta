@@ -38,7 +38,7 @@
       var cursor = TaskPickerCursor()
       #expect(cursor.active(in: actions, defaultToFirst: false) == nil)
       cursor.move(1, in: actions, defaultToFirst: false)
-      #expect(cursor.active(in: actions, defaultToFirst: false) == .none)
+      #expect(cursor.active(in: actions, defaultToFirst: false) == TaskPickerChoice.Key.none)
       cursor.move(1, in: actions, defaultToFirst: false)
       #expect(cursor.active(in: actions, defaultToFirst: false) == .inheritApp)
     }

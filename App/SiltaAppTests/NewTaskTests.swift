@@ -18,13 +18,15 @@
           copied.append($0)
           return true
         }
-        await model.createTask(NewTaskForm.trimmed(new), copyPrompt: true)?.value
+        let created = await model.createTask(NewTaskForm.trimmed(new), copyPrompt: true)?.value
+        #expect(created == true)
         let ref = try #require(model.createdTask)
         #expect(copied == [try #require(model.createdPrompt)])
         #expect(
           model.createdPrompt
             == reader.agentPrompt(task: ref, workspace: "acme", name: "Acme"))
-        await model.createTask(AppNewTask(title: "Second"), copyPrompt: false)?.value
+        let second = await model.createTask(AppNewTask(title: "Second"), copyPrompt: false)?.value
+        #expect(second == true)
         #expect(model.createdPrompt == nil && copied.count == 1)
         let task = try reader.task(ref, workspace: "acme")
         #expect(task.title == "Show delivery time" && task.acceptance == " - Shows the day.")
@@ -42,7 +44,8 @@
           return true
         }
         let todo = model.visibleData?.snapshot?.board.todo.count
-        await model.createTask(new, copyPrompt: true)?.value
+        let created = await model.createTask(new, copyPrompt: true)?.value
+        #expect(created == false)
         #expect(model.visibleData?.snapshot?.board.todo.count == todo)
         #expect(model.createdTask == nil && model.createdPrompt == nil)
         let target = try #require(model.target(AppModel.newTaskTarget))
