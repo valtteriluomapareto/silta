@@ -93,15 +93,18 @@ struct TaskRelationshipSheet: View {
     if editor.kind == .url {
       TextField("URL", text: $editor.text, prompt: Text("https://")).textFieldStyle(.roundedBorder)
     } else {
-      TaskSearchPicker(
-        title: editor.kind.pickerTitle, prompt: editor.kind.searchPrompt, choices: editor.choices,
-        selected: editor.selected, pinned: manualAction,
-        additionalChoice: editor.kind == .party ? editor.newPartyChoice : nil,
-        manualReference: editor.kind == .party ? nil : editor.manualReference,
-        expanded: $pickerExpanded, choose: editor.choose
-      ).id(editor.kind)
+      relationshipPicker.id(editor.kind)
       optionsStatus
     }
+  }
+
+  private var relationshipPicker: TaskSearchPicker {
+    TaskSearchPicker(
+      title: editor.kind.pickerTitle, prompt: editor.kind.searchPrompt, choices: editor.choices,
+      selected: editor.selected, pinned: manualAction,
+      additionalChoice: { editor.newPartyChoice($0) },
+      manualReference: { editor.manualReference($0) },
+      expanded: $pickerExpanded, choose: { editor.choose($0) })
   }
 
   private var manualAction: [TaskPickerChoice] {
