@@ -151,7 +151,53 @@
             workspace: "acme")
         }
         #expect(conflict.code == .conflict)
+        let document = try #require(
+          try reader.relationshipOptions(workspace: "acme").documents.first {
+            $0.reference == "doc:order-contract"
+          })
+        try update(
+          reader, "UPDATE doc SET uid='another-order-contract' WHERE slug='order-contract'")
+        let documentConflict = try AppWriterTests.failure {
+          try writer.perform(
+            .linkTask(
+              AppTaskLinkForm(task: source, target: AppRelationshipTarget(document: document))),
+            workspace: "acme")
+        }
+        #expect(documentConflict.code == .conflict)
         #expect(try read(reader, source.ref) == source)
+      }
+    }
+
+    @Test func writesRefuseAForeignClaimAndAReplacedSource() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        let writer = AppWriter(reader: reader)
+        let task = try read(reader, "AC-16")
+        let dependency = AppRelationshipTarget(task: try read(reader, "AC-18"))
+        try addLink(reader, task, dependency, .cites)
+        let removal = try currentRemoval(reader, task.ref)
+        let claimed = try read(reader, "AC-12")
+        let before = try countChanges(reader)
+        let claimFailure = try AppWriterTests.failure {
+          try writer.perform(
+            .blockTask(
+              AppTaskBlockForm(task: claimed, target: dependency, reason: "", followUpDays: nil)),
+            workspace: "acme")
+        }
+        #expect(claimFailure.code == .claimed)
+
+        try update(reader, "UPDATE task SET uid='another-ac16' WHERE seq=16")
+        for write in [
+          AppWrite.blockTask(
+            AppTaskBlockForm(task: task, target: dependency, reason: "", followUpDays: nil)),
+          .linkTask(AppTaskLinkForm(task: task, target: dependency, relation: .source)),
+          .removeTaskLink(removal),
+        ] {
+          let failure = try AppWriterTests.failure { try writer.perform(write, workspace: "acme") }
+          #expect(failure.code == .conflict)
+        }
+        #expect(try countChanges(reader) == before)
       }
     }
 
@@ -231,7 +277,10 @@
         let log = try logText(scratch)
         #expect(!log.contains("ghp_") && !log.contains("old-two"))
         let service = AppWriterTests.agent(reader, .human(name: "acme"))
-        #expect(try service.show("AC-16", timeline: true).timeline?.last?.body == "unlinked cites")
+        let details = try service.show("AC-16", timeline: true)
+        #expect(details.timeline?.last?.body == "unlinked cites")
+        let json = try #require(String(bytes: JSONEncoder().encode(details), encoding: .utf8))
+        #expect(!json.contains("old-one") && !json.contains("old-two"))
       }
     }
 
