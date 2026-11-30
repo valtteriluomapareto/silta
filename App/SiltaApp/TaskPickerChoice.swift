@@ -70,13 +70,18 @@ extension TaskPickerChoice.ID {
 struct TaskPickerCursor {
   private var highlight: TaskPickerChoice.ID?
 
-  func active(in ids: [TaskPickerChoice.ID]) -> TaskPickerChoice.ID? {
+  func active(in ids: [TaskPickerChoice.ID], defaultToFirst: Bool = true) -> TaskPickerChoice.ID? {
     if let highlight, ids.contains(highlight) { return highlight }
-    return ids.first
+    return defaultToFirst ? ids.first : nil
   }
 
-  mutating func move(_ offset: Int, in ids: [TaskPickerChoice.ID]) {
-    guard let current = active(in: ids), let index = ids.firstIndex(of: current) else { return }
+  mutating func move(_ offset: Int, in ids: [TaskPickerChoice.ID], defaultToFirst: Bool = true) {
+    guard let current = active(in: ids, defaultToFirst: defaultToFirst),
+      let index = ids.firstIndex(of: current)
+    else {
+      highlight = ids.first
+      return
+    }
     highlight = ids[min(max(0, index + offset), ids.count - 1)]
   }
 }

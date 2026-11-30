@@ -120,6 +120,37 @@
       }
     }
 
+    @Test func anExplicitNoAppChoiceDiffersFromALegacyAppNamedNone() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        try reader.environment.db.write {
+          try $0.database.execute(sql: "UPDATE app SET slug='none' WHERE slug='acme-mobile'")
+        }
+        let legacy = try #require(
+          try reader.workspaceMap(workspace: "acme").apps.first { $0.slug == "none" })
+        let parent = try reader.task("AC-15", workspace: "acme")
+        var new = AppNewTask(title: "Create a child task")
+        new.parent = parent.ref
+        let writer = AppWriter(reader: reader)
+        let choices: [(String?, Bool, String?)] = [
+          (nil, false, parent.app), (nil, true, nil), (legacy.slug, false, legacy.slug),
+        ]
+        for (app, skipInheritance, expected) in choices {
+          new.app = app
+          new.createsWithoutApp = skipInheritance
+          let request = new.keepingCreationChoices(app: app == nil ? nil : legacy, parent: parent)
+          let receipt = try writer.perform(.createTask(request), workspace: "acme")
+          guard case .createdTask(let ref) = receipt else {
+            Issue.record("Expected a created task reference")
+            return
+          }
+          let task = try reader.task(ref, workspace: "acme")
+          #expect(task.parent == parent.ref && task.app == expected)
+        }
+      }
+    }
+
     @Test func anUnknownAppIsRefused() throws {
       try withScratchDirectory { scratch in
         try AppFixtures.seed(in: scratch)

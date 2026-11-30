@@ -1,6 +1,13 @@
 import SiltaAppSupport
 import SwiftUI
 
+struct NewTaskOpening: Identifiable {
+  let id: ActionTarget
+  let workspaceName: String
+  let apps: [AppMapApp]
+  let parents: [AppTask]
+}
+
 /// The human creates a todo task and can copy a prompt to hand it to an agent. The app only
 /// copies the prompt and never launches an agent (D4).
 struct NewTaskSheet: View {
@@ -8,26 +15,10 @@ struct NewTaskSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var task = AppNewTask(title: "")
   @State private var copyPrompt = true
-  @State private var opening: Opening
+  let opening: NewTaskOpening
 
-  private struct Opening {
-    let target: ActionTarget?
-    let workspaceName: String
-    let apps: [AppMapApp]
-    let parents: [AppTask]
-  }
-
-  init(model: AppModel) {
-    self.model = model
-    _opening = State(initialValue: Opening(
-      target: model.target(AppModel.newTaskTarget), workspaceName: model.workspaceName ?? model.workspace ?? "",
-      apps: model.visibleData?.map?.apps ?? [], parents: model.taskFormParents))
-  }
-
-  private var sending: Bool { opening.target.map { model.actions.isSending($0) } ?? false }
-  private var originalWorkspaceSelected: Bool {
-    opening.target != nil && model.target(AppModel.newTaskTarget) == opening.target
-  }
+  private var sending: Bool { model.actions.isSending(opening.id) }
+  private var originalWorkspaceSelected: Bool { model.target(AppModel.newTaskTarget) == opening.id }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -41,7 +32,7 @@ struct NewTaskSheet: View {
         TaskFormFields(draft: $task, apps: opening.apps, parents: opening.parents, creating: true)
           .disabled(sending)
       }
-      if let failure = opening.target.flatMap({ model.actions.failures[$0] }) {
+      if let failure = model.actions.failures[opening.id] {
         ActionFailureView(failure: failure)
       } else if !originalWorkspaceSelected {
         Text("The original workspace is no longer selected. Your draft is still here.")
@@ -59,17 +50,14 @@ struct NewTaskSheet: View {
       }
     }.padding(22).frame(width: 560)
       .interactiveDismissDisabled(sending)
-      .onAppear {
-        if let target = opening.target { model.actions.clearFailure(target) }
-      }
+
   }
 
   private func create() {
-    guard let target = opening.target else { return }
     let request = NewTaskForm.trimmed(task).keepingCreationChoices(
       app: opening.apps.first { $0.slug == task.app },
       parent: opening.parents.first { $0.ref == task.parent })
-    guard let running = model.createTask(request, copyPrompt: copyPrompt, openingTarget: target)
+    guard let running = model.createTask(request, copyPrompt: copyPrompt, openingTarget: opening.id)
     else { return }
     Task {
       if await running.value { dismiss() }

@@ -1,3 +1,4 @@
+import Accessibility
 import SwiftUI
 
 /// A task-form choice stays in the draft until a row or explicit action is chosen.
@@ -60,8 +61,8 @@ struct TaskSearchPicker: View {
   private var search: some View {
     let results = TaskPickerChoice.matches(choices, query: query)
     let actions = pinned + [additionalChoice?(query)].compactMap { $0 }
-    let ids = (results + actions).map(\.id)
-    let active = cursor.active(in: ids)
+    let matches = results + actions
+    let active = cursor.active(in: matches.map(\.id), defaultToFirst: !results.isEmpty)
     return VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 6) {
         Image(systemName: "magnifyingglass").foregroundStyle(Color("SecondaryInk"))
@@ -69,7 +70,7 @@ struct TaskSearchPicker: View {
         TextField("Search " + title.lowercased(), text: $query, prompt: Text(prompt))
           .textFieldStyle(.plain).focused($field, equals: .search)
           .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape]) { key in
-            handle(key, ids: ids)
+            handle(key, choices: matches, defaultToFirst: !results.isEmpty)
           }
         if !query.isEmpty {
           Button {
@@ -105,7 +106,14 @@ struct TaskSearchPicker: View {
       ForEach(actions) { choice in
         row(choice, highlighted: choice.id == active)
       }
-    }.onChange(of: query) { cursor = TaskPickerCursor() }
+    }.onChange(of: query) {
+      cursor = TaskPickerCursor()
+      announce(results.count)
+    }.onChange(of: results.count) {
+      if query.isEmpty { announce(results.count) }
+    }.onChange(of: field) {
+      if field == .search { announce(results.count) }
+    }
   }
 
   private func resultList(_ choices: [TaskPickerChoice], active: TaskPickerChoice.ID?) -> some View
@@ -179,17 +187,33 @@ struct TaskSearchPicker: View {
     }
   }
 
-  private func handle(_ press: KeyPress, ids: [TaskPickerChoice.ID]) -> KeyPress.Result {
+  private func handle(
+    _ press: KeyPress, choices: [TaskPickerChoice], defaultToFirst: Bool
+  ) -> KeyPress.Result {
     guard press.modifiers.isEmpty else { return .ignored }
+    let ids = choices.map(\.id)
     switch press.key {
-    case .upArrow: cursor.move(-1, in: ids)
-    case .downArrow: cursor.move(1, in: ids)
+    case .upArrow, .downArrow:
+      cursor.move(press.key == .upArrow ? -1 : 1, in: ids, defaultToFirst: defaultToFirst)
+      if let active = cursor.active(in: ids, defaultToFirst: defaultToFirst),
+        let row = choices.first(where: { $0.id == active })
+      {
+        AccessibilityNotification.Announcement(
+          [row.title, row.detail].compactMap { $0 }.joined(separator: ", ")
+        ).post()
+      }
     case .return:
-      if let active = cursor.active(in: ids) { select(active) }
+      if let active = cursor.active(in: ids, defaultToFirst: defaultToFirst) { select(active) }
     case .escape: expanded = false
     default: return .ignored
     }
     return .handled
+  }
+
+  private func announce(_ count: Int) {
+    guard field == .search else { return }
+    let message = count == 1 ? "1 result" : "\(count) results"
+    AccessibilityNotification.Announcement(message).post()
   }
 
   private func select(_ id: TaskPickerChoice.ID) {

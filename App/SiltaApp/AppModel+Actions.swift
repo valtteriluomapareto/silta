@@ -224,6 +224,20 @@ extension AppModel {
     }
   }
 
+  var canOpenNewTask: Bool {
+    writer != nil && visibleData?.snapshot != nil && visibleData?.map != nil
+      && newTaskOpening == nil && taskEditor == nil && taskRelationshipEditor == nil
+  }
+
+  func openNewTask() {
+    guard canOpenNewTask, let target = target(Self.newTaskTarget), let map = visibleData?.map
+    else { return }
+    actions.clearFailure(target)
+    newTaskOpening = NewTaskOpening(
+      id: target, workspaceName: workspaceName ?? target.workspace, apps: map.apps,
+      parents: taskFormParents)
+  }
+
   /// The New Task sheet's own target, so one create runs at a time.
   static let newTaskTarget = "new-task"
 
@@ -236,7 +250,7 @@ extension AppModel {
   }
 
   func openTaskEditor(_ task: AppTask) {
-    guard taskEditor == nil, taskRelationshipEditor == nil, !newTaskPresented,
+    guard taskEditor == nil, taskRelationshipEditor == nil, newTaskOpening == nil,
       task.externalRef == nil, writer != nil,
       route == .board,
       let target = target("edit:" + task.ref), boardSelection?.taskRef == task.ref
@@ -263,7 +277,7 @@ extension AppModel {
   }
 
   func openTaskRelationship(_ task: AppTask, action: TaskRelationshipAction) {
-    guard taskRelationshipEditor == nil, taskEditor == nil, !newTaskPresented, writer != nil,
+    guard taskRelationshipEditor == nil, taskEditor == nil, newTaskOpening == nil, writer != nil,
       route == .board, boardSelection?.taskRef == task.ref, action.accepts(task),
       let target = target(Self.relationshipTarget(task.ref))
     else { return }

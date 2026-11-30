@@ -32,5 +32,15 @@
       cursor.move(-1, in: ids)
       #expect(cursor.active(in: ids) == .value("AC-5"))
     }
+
+    @Test func noMatchDoesNotChooseAPinnedActionWithoutMovingToIt() {
+      let actions: [TaskPickerChoice.ID] = [.none, .inheritApp]
+      var cursor = TaskPickerCursor()
+      #expect(cursor.active(in: actions, defaultToFirst: false) == nil)
+      cursor.move(1, in: actions, defaultToFirst: false)
+      #expect(cursor.active(in: actions, defaultToFirst: false) == .none)
+      cursor.move(1, in: actions, defaultToFirst: false)
+      #expect(cursor.active(in: actions, defaultToFirst: false) == .inheritApp)
+    }
   }
 #endif

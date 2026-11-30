@@ -62,6 +62,23 @@
       }
     }
 
+    @Test func newTaskCapturesChoicesOnlyAfterTheSelectedWorkspaceLoads() async throws {
+      try await fixtureModel { model, _ in
+        let loading = model.selectWorkspace("elsewhere")
+        #expect(!model.canOpenNewTask)
+        model.openNewTask()
+        #expect(model.newTaskOpening == nil)
+        await loading.value
+        await model.selectWorkspace("acme").value
+        #expect(model.canOpenNewTask)
+        model.openNewTask()
+        let opening = try #require(model.newTaskOpening)
+        #expect(opening.id.workspace == "acme")
+        #expect(opening.apps.contains { $0.slug == "acme-web" })
+        #expect(opening.parents.contains { $0.ref == "AC-15" })
+      }
+    }
+
     @Test func taskEditorKeepsItsDraftAndOnlyClosesAfterTheAcceptedSave() async throws {
       try await fixtureModel { model, reader in
         model.inspect(task: "AC-16")

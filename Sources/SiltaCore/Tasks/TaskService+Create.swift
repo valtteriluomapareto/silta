@@ -225,7 +225,7 @@ extension TaskService {
   private func appSlug(_ draft: TaskDraft, parent: TaskDetails?) -> String? {
     switch draft.app {
     case nil: return parent?.app
-    case TaskDraft.noneApp?: return nil
+    case TaskDraft.noneApp? where draft.expectedAppUID == nil: return nil
     case let app?: return app
     }
   }

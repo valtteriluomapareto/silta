@@ -108,11 +108,22 @@
           """)
         try update(reader, "UPDATE doc SET archived=1 WHERE slug='zz-contract-1'")
         try update(reader, "UPDATE doc SET current_rev=NULL WHERE slug='zz-contract-10'")
+        try update(
+          reader,
+          """
+          INSERT INTO workspace(uid,slug,name,task_prefix)
+          VALUES('another-workspace','another','Another','AN');
+          UPDATE doc SET workspace_id=(SELECT id FROM workspace WHERE slug='another')
+          WHERE slug='zz-contract-11';
+          UPDATE doc SET slug='password%3Dfictional-value' WHERE slug='zz-contract-12';
+          """)
         let documents = try reader.relationshipOptions(workspace: "acme", kind: .document)
         #expect(documents.documents.count > 100)
         #expect(documents.documents.contains { $0.reference == "doc:zz-contract-99" })
         #expect(!documents.documents.contains { $0.reference == "doc:zz-contract-1" })
         #expect(!documents.documents.contains { $0.reference == "doc:zz-contract-10" })
+        #expect(!documents.documents.contains { $0.reference == "doc:zz-contract-11" })
+        #expect(!documents.documents.contains { $0.reference.contains("fictional-value") })
         #expect(documents.parties.isEmpty)
         let parties = try reader.relationshipOptions(workspace: "acme", kind: .party)
         #expect(parties.documents.isEmpty)

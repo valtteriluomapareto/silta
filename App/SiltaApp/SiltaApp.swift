@@ -162,10 +162,8 @@ struct SiltaApp: App {
       .commands {
         FindCommands()
         CommandGroup(replacing: .newItem) {
-          Button("New Task…") { model.newTaskPresented = true }.keyboardShortcut("n")
-            .disabled(
-              model.writer == nil || model.workspace == nil || model.taskEditor != nil
-                || model.taskRelationshipEditor != nil)
+          Button("New Task…") { model.openNewTask() }.keyboardShortcut("n")
+            .disabled(!model.canOpenNewTask)
         }
         CommandGroup(after: .sidebar) {
           Button("My work") { model.navigate(to: .mywork) }.keyboardShortcut("1")
