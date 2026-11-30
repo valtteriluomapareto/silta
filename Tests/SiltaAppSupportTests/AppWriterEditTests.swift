@@ -163,6 +163,41 @@
       }
     }
 
+    @Test func keepsAClosedParentAndAppliesExistingTerminalAndPromotedRules() throws {
+      try withScratchDirectory { scratch in
+        try AppFixtures.seed(in: scratch)
+        let reader = try AppWriterTests.reader(scratch)
+        try update(
+          reader,
+          """
+          UPDATE task SET parent_id=(SELECT id FROM task WHERE seq=8) WHERE seq=16;
+          UPDATE task SET external_ref='gh:acme/orders#42' WHERE seq=9;
+          """)
+        let opening = try read(reader)
+        var draft = AppTaskFields(opening)
+        draft.priority = 1
+        _ = try write(reader, opening, draft)
+        #expect(try read(reader).parent == "AC-8")
+
+        let done = try read(reader, "AC-8")
+        draft = AppTaskFields(done)
+        draft.title = "Updated notes on completed work"
+        _ = try write(reader, done, draft)
+        let updated = try read(reader, done.ref)
+        #expect(updated.title == draft.title && updated.status == "done")
+        let app = try option(reader, "acme-web")
+        draft.app = app.slug
+        try refused(reader, updated, draft, code: .conflict, app: app)
+        #expect(try read(reader, done.ref) == updated)
+
+        let promoted = try read(reader, "AC-9")
+        draft = AppTaskFields(promoted)
+        draft.description = "Would change tracker-owned work"
+        try refused(reader, promoted, draft, code: .readOnlyPromoted)
+        #expect(try read(reader, promoted.ref) == promoted)
+      }
+    }
+
     @Test func lockedWriterCanRetryTheOriginalEditOnce() throws {
       try withScratchDirectory { scratch in
         try AppFixtures.seed(in: scratch)
@@ -174,6 +209,7 @@
         try queue.inDatabase { db in
           try db.execute(sql: "BEGIN IMMEDIATE")
           defer { try? db.execute(sql: "ROLLBACK") }  // Release the test's independent writer lock.
+          _ = try write(reader, opening, AppTaskFields(opening))
           try refused(reader, opening, draft, code: .busy)
         }
         #expect(try read(reader) == opening)

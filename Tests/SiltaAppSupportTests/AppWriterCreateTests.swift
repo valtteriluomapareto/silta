@@ -69,8 +69,12 @@
         let reader = try AppWriterTests.reader(scratch)
         var new = AppNewTask(title: "Order history filters")
         new.parent = "AC-15"
-        let ref = try #require(
+        let receipt = try #require(
           try AppWriter(reader: reader).perform(.createTask(new), workspace: "acme"))
+        guard case .createdTask(let ref) = receipt else {
+          Issue.record("Expected a created task reference")
+          return
+        }
         #expect(try reader.task(ref, workspace: "acme").app == "acme-web")
       }
     }
