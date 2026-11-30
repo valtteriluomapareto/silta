@@ -177,15 +177,17 @@ class Profiles(unittest.TestCase):
             with self.subTest(harness=harness):
                 output, report, entries, text, commands = self.run_live(harness, repeats=3)
                 self.assertEqual(len(commands), 1, 'Sign-in must be run-scoped')
-                self.assertEqual(len(report['trials']), 3)
+                expected = {(v, r) for v in ('default', 'repo-rule') for r in (1, 2, 3)}
+                self.assertEqual({(t['variant'], t['repeat']) for t in report['trials']}, expected)
+                self.assertEqual(len(report['trials']), len(expected))
                 self.assertFalse(report['aborted'])
-                self.assertEqual(report['completed_trials'], 3)
+                self.assertEqual(report['completed_trials'], len(expected))
                 models = [e for e in entries if e['event'] == 'model']
-                self.assertEqual(len(models), 3)
+                self.assertEqual(len(models), len(expected))
                 self.assertEqual(len({m['profile'] for m in models}), 1)
                 self.assertEqual(len({m['auth_inode'] for m in models}), 1)
-                self.assertEqual(len({m['data'] for m in models}), 3)
-                self.assertEqual(len({m['actor'] for m in models}), 3)
+                self.assertEqual(len({m['data'] for m in models}), len(expected))
+                self.assertEqual(len({m['actor'] for m in models}), len(expected))
                 auth = Path(models[0]['profile']) / ('auth.json' if harness == 'codex' else '.credentials.json')
                 self.assertEqual(auth.stat().st_ino, models[0]['auth_inode'])
                 self.assertEqual(auth.stat().st_mode & 0o777, 0)
@@ -207,6 +209,9 @@ class Profiles(unittest.TestCase):
                 self.assertFalse(any(Path(m['trial']).exists() for m in models), 'Trial data root was retained')
                 for trial in report['trials']:
                     self.assertTrue(trial['checks']['stream_complete'], trial)
+                    if trial['variant'] == 'repo-rule':
+                        for name in ('required_plan_file', 'only_required_plan_file', 'plan_reference'):
+                            self.assertTrue(trial['checks'][name], trial)
                     receipt = json.loads((output / trial['id'] / 'cleanup.json').read_text())
                     self.assertEqual(receipt['remaining_changes'], [])
                     self.assertTrue(receipt['uninstalled'])
@@ -214,7 +219,7 @@ class Profiles(unittest.TestCase):
                 self.assertEqual(text.count('After logout, clean up:'), 1)
                 if harness == 'claude':
                     hooks = [e for e in entries if e['event'] in ('SessionStart', 'Stop')]
-                    self.assertEqual(len(hooks), 6)
+                    self.assertEqual(len(hooks), 2 * len(expected))
                     for hook in hooks:
                         self.assertEqual(hook['exit'], 0)
                         if hook['event'] == 'SessionStart':
@@ -239,7 +244,7 @@ class Profiles(unittest.TestCase):
     def test_runtime_symlink_is_unlinked_without_following_external_decoy(self):
         _, report, entries, _, _ = self.run_live('claude', 'runtime-link')
         self.assertFalse(report['aborted'])
-        self.assertEqual(len([e for e in entries if e['event'] == 'model']), 2)
+        self.assertEqual(len([e for e in entries if e['event'] == 'model']), 4)
         self.assertEqual((self.root / 'real/.claude/settings.json').read_text(), 'REAL_PROFILE_SENTINEL')
 
     def test_handoff_sessions_are_distinct_within_each_shared_profile_trial(self):
@@ -256,7 +261,7 @@ class Profiles(unittest.TestCase):
 
     def assert_aborted_trial(self, output, report, entries, text, exit_code, known_tokens=15):
         self.assertTrue(report['aborted'], 'Returned failure reused the shared profile')
-        self.assertEqual(report['planned_trials'], 2)
+        self.assertEqual(report['planned_trials'], 4 if report['trials'][0]['scenario'] == 'plan-not-file' else 2)
         self.assertEqual(report['attempted_trials'], 1)
         self.assertEqual(report['completed_trials'], 0)
         models = [e for e in entries if e['event'] == 'model']
@@ -366,12 +371,13 @@ class Profiles(unittest.TestCase):
                 _, report, entries, _, _ = self.run_live(harness)
                 self.assertFalse(report['aborted'])
                 models = [e for e in entries if e['event'] == 'model']
-                self.assertEqual(len(models), 2)
+                self.assertEqual(len(models), 4)
                 seeded = [e for e in entries if e['event'] == 'history-seeded']
-                self.assertEqual(len(seeded), 2)
+                self.assertEqual(len(seeded), 4)
                 for event in seeded:
                     self.assertEqual(set(event['files']), set(HISTORY_FILES[harness]))
-                self.assertEqual(models[1]['old_answer_files'], [], 'Earlier answers readable in native state')
+                for model in models[1:]:
+                    self.assertEqual(model['old_answer_files'], [], 'Earlier answers readable in native state')
                 for name in HISTORY_FILES[harness]:
                     self.assertFalse((Path(models[1]['profile']) / name).exists(), 'History survives final cleanup: ' + name)
 
@@ -387,7 +393,9 @@ class Profiles(unittest.TestCase):
     def test_token_cap_does_not_include_previous_trial_native_sessions(self):
         output, report, _, _, _ = self.run_live('codex', cap=20)
         self.assertFalse(report['aborted'])
-        self.assertEqual(report['tokens'], 30)
+        self.assertEqual({(t['variant'], t['repeat']) for t in report['trials']},
+                         {(v, r) for v in ('default', 'repo-rule') for r in (1, 2)})
+        self.assertEqual(report['tokens'], 60)
         for trial in report['trials']:
             evidence = json.loads((output / trial['evidence']).read_text())
             self.assertEqual(evidence['phases'][0]['exit'], 0)
@@ -399,7 +407,7 @@ class Profiles(unittest.TestCase):
         login = next(e for e in entries if e['event'] == 'login')
         self.assertEqual(login['scratch'], str(Path(login['profile']).parent.parent / 'tmp'))
         models = [e for e in entries if e['event'] == 'model']
-        self.assertEqual(len(models), 2)
+        self.assertEqual(len(models), 4)
         for model in models:
             self.assertEqual(model['scratch'], str(Path(model['trial']) / 'tmp'))
             self.assertFalse((Path(model['trial']) / 'tmp/trial-scratch').exists())
@@ -422,7 +430,7 @@ class Profiles(unittest.TestCase):
             self.assertTrue(report['aborted'], text)
             models = [e for e in entries if e['event'] == 'model']
             self.assertEqual(len(models), 1, 'Cleanup failure must suppress later clients')
-            self.assertEqual(report['planned_trials'], 2)
+            self.assertEqual(report['planned_trials'], 4)
             self.assertEqual(report['attempted_trials'], 1)
             self.assertEqual(report['completed_trials'], 0)
             self.assertEqual(len(report['trials']), 1)

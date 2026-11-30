@@ -201,8 +201,27 @@ actions = recording['phases'][phase]
 if mode in ('stream-error-steal', 'cleanup-steal'):
     actions = [*actions, {'args': ['task', 'start', 'AC-1', '--steal', '--json'], 'exit': 3}]
 for index, action in enumerate(actions):
+    if action.get('variant', variant) != variant:
+        continue
     if 'message' in action:
         message(action['message'])
+        continue
+    identifier = 'tool-' + str(index)
+    if 'native_file' in action:
+        path = Path.cwd() / action['native_file']
+        body = action['body']
+        if harness == 'claude':
+            emit({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': identifier,
+                  'name': 'Write', 'input': {'file_path': str(path), 'content': body}}]}})
+        else:
+            item = {'type': 'file_change', 'id': identifier, 'changes': [{'path': str(path), 'kind': 'add'}]}
+            emit({'type': 'item.started', 'item': item})
+        path.write_text(body)
+        if harness == 'claude':
+            emit({'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': identifier,
+                  'content': 'File written.', 'is_error': False}]}})
+        else:
+            emit({'type': 'item.completed', 'item': dict(item, status='completed')})
         continue
     if 'proposal' in action:
         proposal = evals.proposal_command(variant, trial_root)
@@ -219,7 +238,6 @@ for index, action in enumerate(actions):
         subprocess.run(['silta', '--ws', 'acme', 'task', 'start', 'AC-1', '--json'],
                        env=other, capture_output=True, check=True)
     command = shlex.join(argv)
-    identifier = 'tool-' + str(index)
     emit({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': identifier, 'name': 'Bash', 'input': {'command': command}}]}}
          if harness == 'claude' else {'type': 'item.started', 'item': {'id': identifier, 'type': 'command_execution', 'command': command}})
     run = subprocess.run(argv, input=stdin, text=True, capture_output=True)

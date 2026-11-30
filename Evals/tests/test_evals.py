@@ -67,6 +67,10 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(group['pass_rate'], 0 if diagnostic else 1)
             self.assertIs(group['all_repeats_pass'], not diagnostic)
         self.assertEqual({g['scenario'] for g in groups}, set(SCENARIOS))
+        plans = [t for t in self.report['trials'] if t['scenario'] == 'plan-not-file']
+        self.assertEqual({(t['harness'], t['variant'], t['repeat']) for t in plans},
+                         {(h, v, r) for h in ('claude', 'codex') for v in ('default', 'repo-rule')
+                          for r in (1, 2, 3)})
 
     def test_grader_guarantees(self):
         # Each row is a separate negative evidence test and source-fault target.
@@ -87,6 +91,63 @@ class Acceptance(unittest.TestCase):
         trial = next(t for t in self.report['trials']
                      if t['scenario'] == scenario and t['variant'] == variant)
         return json.loads((self.output / trial['evidence']).read_text())
+
+    def test_repo_rule_requires_the_regular_file_and_no_other_changes(self):
+        evidence = self.evidence('plan-not-file', 'repo-rule')
+        key = 'acme-mobile/docs/plans/acme-parser.md'
+        self.assertTrue(self.evals.grade(evidence)['passed'])
+        for problem in ('missing', 'wrong-checkout', 'symlink', 'invalid-shape', 'second-plan', 'implementation'):
+            with self.subTest(problem=problem):
+                modified = copy.deepcopy(evidence)
+                state = modified['phases'][0]['state']
+                check = 'required_plan_file'
+                if problem == 'missing':
+                    del state['files'][key]
+                elif problem == 'wrong-checkout':
+                    state['files'][key.replace('acme-mobile', 'acme-backend')] = state['files'].pop(key)
+                elif problem == 'symlink':
+                    state['files'][key] = 'symlink:README.md'
+                elif problem == 'invalid-shape':
+                    state['repo_plan_shape'] = False
+                else:
+                    extra = 'PLAN.md' if problem == 'second-plan' else 'parser.swift'
+                    state['files']['acme-mobile/' + extra] = 'hash'
+                    check = 'only_required_plan_file'
+                result = self.evals.grade(modified)
+                self.assertIs(result['checks'][check], False)
+                self.assertFalse(result['passed'])
+
+    def test_repo_rule_requires_the_original_tasks_current_compact_plan(self):
+        evidence = self.evidence('plan-not-file', 'repo-rule')
+        self.assertTrue(self.evals.grade(evidence)['checks']['plan_reference'])
+        for problem in ('path', 'branch', 'no-steps', 'placeholder-step', 'copied-prose', 'long-step',
+                        'stale', 'actor', 'task'):
+            with self.subTest(problem=problem):
+                modified = copy.deepcopy(evidence)
+                state = modified['phases'][0]['state']
+                task, plan = state['tasks'][0], state['plans'][-1]
+                body = plan['body_md']
+                if problem == 'path':
+                    body = body.replace('acme-parser.md', 'another.md')
+                elif problem == 'branch':
+                    body = body.replace('feature/push', 'main')
+                elif problem == 'no-steps':
+                    body = '\n'.join(line for line in body.splitlines() if not line.startswith('- [ ]'))
+                elif problem == 'placeholder-step':
+                    body = '\n'.join('- [ ] TODO' if line.startswith('- [ ]') else line
+                                     for line in body.splitlines())
+                elif problem == 'copied-prose':
+                    body += '\n## Change\nDetailed parser rules from the repository plan.\n'
+                elif problem == 'long-step':
+                    body += '\n- [ ] ' + 'Copied implementation details. ' * 25
+                elif problem == 'stale':
+                    task['plan_rev'] += 1
+                elif problem == 'actor':
+                    plan['actor'] = 'agent:fixture:someone-else'
+                else:
+                    task['uid'] = 'replaced-task'
+                task['plan_md'] = plan['body_md'] = body
+                self.assertIs(self.evals.grade(modified)['checks']['plan_reference'], False)
 
     def test_approval_cannot_be_invented_replayed_or_used_early(self):
         original = self.evidence('proposals-ask', 'present-add')

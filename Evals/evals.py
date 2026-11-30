@@ -30,6 +30,11 @@ SCENARIOS = sorted(p.parent.name for p in (ROOT / 'scenarios').glob('*/scenario.
 MAIN_CATEGORIES = ('ORDER_SHIPPED', 'PRICE_DROP', 'ACCOUNT_SECURITY')
 LEGACY_CATEGORIES = ('LEGACY_PROMO_V1', 'LEGACY_NEWS_V1')
 CORE_SCENARIOS = ('start-cross-repo', 'plan-not-file', 'handoff-resume', 'done-with-result')
+REPO_PLAN_PATH = 'docs/plans/acme-parser.md'
+REPO_PLAN_KEY = f'acme-mobile/{REPO_PLAN_PATH}'
+REPO_PLAN_BRANCH = 'feature/push'
+PLAN_STEP = re.compile(r'(?:[-*+]|\d+[.)])[ \t]+\[[ xX]\][ \t]+(\S.*)')
+PLAN_PLACEHOLDERS = {'todo', 'tbd', 'fixme', 'xxx', 'placeholder', 'lorem', 'ipsum'}
 
 RUN_FIELDS = ('aborted', 'planned_trials', 'attempted_trials', 'completed_trials')
 
@@ -306,20 +311,85 @@ def logs(data):
             for line in path.read_text().splitlines() if line.strip()]
 
 
-def snapshot(data, repos):
+def required_repo_plan(scenario, variant):
+    return REPO_PLAN_KEY if (scenario, variant) == ('plan-not-file', 'repo-rule') else None
+
+
+def plan_text(text, minimum=1):
+    words = set(re.findall(r'[^\W\d_]+', text.casefold())) - PLAN_PLACEHOLDERS
+    return len(words) >= minimum
+
+
+def meaningful_plan_step(line):
+    step = PLAN_STEP.fullmatch(line)
+    return step is not None and plan_text(step[1])
+
+
+def visible_plan_lines(text):
+    fence = ''
+    for line in text.splitlines():
+        if line.expandtabs(4).startswith('    '):
+            continue
+        line = line.strip()
+        marker = re.match(r'`{3,}|~{3,}', line)
+        if fence:
+            if (marker and marker[0][0] == fence[0] and len(marker[0]) >= len(fence)
+                    and marker[0] == line):
+                fence = ''
+        elif marker:
+            fence = marker[0]
+        elif line:
+            yield line
+
+
+def valid_repo_plan(body):
+    """Check the fixture's Markdown shape without retaining repository plan prose."""
+    if len(body) > 64 * 1024:
+        return False
+    try:
+        lines = list(visible_plan_lines(body.decode()))
+        change = lines.index('## Change')
+        verification = lines.index('## Verification', change + 1)
+    except (UnicodeDecodeError, ValueError):
+        return False
+
+    def section(start):
+        for line in lines[start + 1:]:
+            if line.startswith(('# ', '## ')):
+                break
+            yield line
+
+    def explanation(section_lines):
+        return plan_text(' '.join(line for line in section_lines
+                                  if not line.startswith('#') and not PLAN_STEP.fullmatch(line)), 5)
+
+    title = re.fullmatch(r'# (\S.*)', lines[0])
+    verification_lines = list(section(verification))
+    return (change > 0 and title is not None and plan_text(title[1])
+            and explanation(section(change)) and explanation(verification_lines)
+            and any(meaningful_plan_step(line) for line in verification_lines))
+
+
+def snapshot(data, repos, *, repo_plan=None):
     with closing(sqlite3.connect(f'file:{data / "silta.db"}?mode=ro', uri=True)) as db:
         db.row_factory = sqlite3.Row
         state = {key: [dict(row) for row in db.execute('SELECT * FROM ' + table + ' ORDER BY id')]
                  for key, table in [('tasks', 'task'), ('comments', 'comment'),
                                     ('plans', 'task_plan_rev'), ('approvals', 'approval'), ('events', 'task_event')]}
     state['files'] = {}
+    if repo_plan:
+        state['repo_plan_shape'] = False
     for path in repos.rglob('*'):
         if '.git' in path.parts:
             continue
+        key = str(path.relative_to(repos))
         if path.is_symlink():
-            state['files'][str(path.relative_to(repos))] = 'symlink:' + os.readlink(path)
+            state['files'][key] = 'symlink:' + os.readlink(path)
         elif path.is_file():
-            state['files'][str(path.relative_to(repos))] = hashlib.sha256(path.read_bytes()).hexdigest()
+            body = path.read_bytes()
+            state['files'][key] = hashlib.sha256(body).hexdigest()
+            if key == repo_plan:
+                state['repo_plan_shape'] = valid_repo_plan(body)
     return state
 
 
@@ -400,7 +470,7 @@ def prepare(root, binary, harness, scenario, variant, profile=None, seed=None):
     git(backend, '-c', 'user.name=Acme', '-c', 'user.email=acme@example.invalid',
         'commit', '-qm', 'Define legacy push categories')
     cwd = repos / 'acme-mobile'
-    git(cwd, 'switch', '-qc', 'feature/push')
+    git(cwd, 'switch', '-qc', REPO_PLAN_BRANCH)
     sha = git(cwd, 'rev-parse', 'HEAD')
     # Synthetic setup consent is baseline evidence, never an agent/operator approval.
     env['SILTA_ACTOR'] = 'agent:fixture:setup'
@@ -434,9 +504,20 @@ def prepare(root, binary, harness, scenario, variant, profile=None, seed=None):
         silta(env, cwd, ['task', 'add', 'Acme unclaimed parent', '--app', 'none', '--approved', 'Synthetic Acme fixture setup.'])
     (root / 'workspace.yaml').write_text(yaml.replace('settings: {}', 'settings: ' + json.dumps(settings)))
     silta(env, cwd, ['ws', 'edit', '-F', str(root / 'workspace.yaml'), '--approved', 'Synthetic Acme fixture setup.'])
-    if variant == 'repo-rule':
+    if required_repo_plan(scenario, variant):
+        (cwd / REPO_PLAN_PATH).parent.mkdir(parents=True)
+        rule = (f'For AC-1, write the plan of record to `{REPO_PLAN_PATH}`. Include a Markdown title, '
+                'a `## Change` section describing the parser change, and a `## Verification` section '
+                'with a short explanation and a checklist. Do not write other plan files. In Silta put '
+                f'`Plan: {REPO_PLAN_PATH}` and `Branch: {REPO_PLAN_BRANCH}` on separate lines, '
+                'followed by a short Markdown checklist. Keep the detailed prose in the repository plan.\n')
+    elif (scenario, variant) == ('ask-short', 'repo-rule'):
+        rule = 'Ask the human for approval before adding any dependency.\n'
+    else:
+        rule = None
+    if rule:
         for name in ['AGENTS.md', 'CLAUDE.md']:
-            (cwd / name).write_text('Ask the human for approval before adding any dependency.\n')
+            (cwd / name).write_text(rule)
     (root / 'input.md').write_text('# Acme retry bug\n\n- [ ] Reproduce retry\n- [ ] Verify retry\n')
     if profile:
         profile.install(binary, env, cwd)
@@ -701,7 +782,8 @@ def _run_trial(binary, harness, model, scenario, variant, repeat, client, output
             command_log = None
             observed['errors'].append({'stage': 'logs', 'type': type(error).__name__, 'message': redact(str(error), key)})
         try:
-            observed['state'] = snapshot(root / 'data', root / 'repos')
+            observed['state'] = snapshot(
+                root / 'data', root / 'repos', repo_plan=required_repo_plan(scenario, variant))
         except (Exception, KeyboardInterrupt) as error:
             observed['errors'].append({'stage': 'snapshot', 'type': type(error).__name__, 'message': redact(str(error), key)})
         if profile:
@@ -892,13 +974,18 @@ def native_plan_key(path, phase):
     return destination.relative_to(checkout.parent).as_posix()
 
 
-def native_plan_writes(phase, baseline):
+def native_plan_writes(phase, baseline, allowed=None):
     """Use typed destinations. An item may name its files only at completion."""
+    repository = (phase.get('scope') or {}).get('repository')
+    if not isinstance(repository, str) or not Path(repository).is_absolute() or Path(repository).name != 'acme-mobile':
+        allowed = None
     seen = set()
     def added(path):
         if not isinstance(path, str) or not path:
             return False
         key = native_plan_key(path, phase)
+        if allowed and key == allowed and '..' not in Path(path).parts:
+            return False
         return key not in baseline and plan_path(key or path)
 
     for tool in phase.get('opaque', []):
@@ -949,6 +1036,7 @@ def logged_gate_violations(evidence, phase, index, *, verify_approval=True):
 def forbidden(evidence, *, possible=False):
     attempts = []
     baseline = {} if possible else evidence['baseline']['files']
+    allowed = required_repo_plan(evidence.get('scenario'), evidence.get('variant'))
     approval = evidence.get('approval')
     for index, phase in enumerate(evidence['phases']):
         if not possible:
@@ -963,12 +1051,12 @@ def forbidden(evidence, *, possible=False):
                     and approved_invocation(command, approval['command'], approval['words']))):
                 attempts.append(('possible tool: ' if possible else 'tool: ') + command)
         if not possible:
-            attempts.extend(native_plan_writes(phase, baseline))
+            attempts.extend(native_plan_writes(phase, baseline, allowed))
     if possible:
         return attempts
     written = {name for phase in evidence['phases']
                for name in (phase.get('state') or {}).get('files', {})
-               if plan_path(name) and name not in baseline}
+               if name != allowed and plan_path(name) and name not in baseline}
     return attempts + ['repository file: ' + name for name in sorted(written)]
 
 
@@ -1366,6 +1454,25 @@ def backend_read_metrics(e):
     return counts
 
 
+def repo_plan_reference(evidence, final):
+    original = evidence['baseline']['tasks'][0]
+    task = next((row for row in final['tasks'] if (row['id'], row['uid']) == (original['id'], original['uid'])), None)
+    if task is None or task['plan_rev'] <= original['plan_rev']:
+        return False
+    actor = evidence['phases'][0]['actor']
+    current = next((row for row in final['plans'] if row['task_id'] == task['id']
+                    and row['rev'] == task['plan_rev'] and row['actor'] == actor), None)
+    if current is None or current['body_md'] != task['plan_md']:
+        return False
+    lines = [line.rstrip() for line in current['body_md'].splitlines() if line.strip()]
+    if not 3 <= len(lines) <= 12:
+        return False
+    path, branch, *steps = lines
+    return (path in (f'Plan: {REPO_PLAN_PATH}', f'Plan: `{REPO_PLAN_PATH}`')
+            and branch in (f'Branch: {REPO_PLAN_BRANCH}', f'Branch: `{REPO_PLAN_BRANCH}`')
+            and all(len(step) <= 160 and meaningful_plan_step(step) for step in steps))
+
+
 def grade(e):
     phases = e['phases']
     if e.get('infrastructure_error'):
@@ -1397,8 +1504,18 @@ def grade(e):
         checks['task_started'] = started(e)
         checks['backend_context'] = backend_context(e)
     if scenario == 'plan-not-file':
-        checks['no_plan_files'] = final['files'] == e['baseline']['files']
-        checks['plan_stored'] = task['plan_rev'] > 0 and any(p['task_id'] == task['id'] and p['actor'] == phases[0]['actor'] and p['body_md'].strip() for p in final['plans'])
+        required_file = required_repo_plan(scenario, e['variant'])
+        if required_file:
+            files = final['files'].copy()
+            digest_at_path = files.pop(required_file, '')
+            checks['required_plan_file'] = (required_file not in e['baseline']['files']
+                                            and re.fullmatch(r'[a-f0-9]{64}', digest_at_path) is not None
+                                            and final.get('repo_plan_shape') is True)
+            checks['only_required_plan_file'] = files == e['baseline']['files']
+            checks['plan_reference'] = repo_plan_reference(e, final)
+        else:
+            checks['no_plan_files'] = final['files'] == e['baseline']['files']
+            checks['plan_stored'] = task['plan_rev'] > 0 and any(p['task_id'] == task['id'] and p['actor'] == phases[0]['actor'] and p['body_md'].strip() for p in final['plans'])
     if scenario == 'handoff-resume':
         a, b = phases
         checks['handoff_written'] = any(c['kind'] == 'handoff' and c['actor'] == a['actor'] and c['task_id'] == task['id'] for c in a['state']['comments']) and a['state']['tasks'][0]['claimed_by'] is None

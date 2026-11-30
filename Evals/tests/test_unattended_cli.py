@@ -50,7 +50,9 @@ class UnattendedCLI(unittest.TestCase):
         directory, report = self.run_cli('open_matrix.py', ['--models', 'fixture-pass', '--core', '--max-trial-tokens', '1000'])
         self.assertEqual({t['scenario'] for t in report['trials']},
                          {'start-cross-repo', 'plan-not-file', 'handoff-resume', 'done-with-result', 'doc-context-no-doc'})
-        self.assertEqual(len(report['trials']), 5)
+        self.assertEqual(len(report['trials']), 6)
+        self.assertEqual({t['variant'] for t in report['trials'] if t['scenario'] == 'plan-not-file'},
+                         {'default', 'repo-rule'})
         for trial in report['trials']:
             self.assertNotIn('infrastructure', trial['checks'])
             self.assertTrue(trial['checks']['stream_complete'])

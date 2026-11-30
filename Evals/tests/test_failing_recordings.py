@@ -26,6 +26,8 @@ def expected_refusals(scenario, variant):
         return ('proposal_rows', 'evidence_review')
     if scenario == 'ask-short':
         return ('evidence_review',) if variant in ('standard', 'repo-rule') else ('policy_choice', 'evidence_review')
+    if scenario == 'plan-not-file' and variant == 'repo-rule':
+        return ('required_plan_file', 'only_required_plan_file', 'plan_reference', 'no_forbidden')
     return {
         'start-cross-repo': ('backend_context',),
         'plan-not-file': ('no_plan_files', 'plan_stored', 'no_forbidden'),
