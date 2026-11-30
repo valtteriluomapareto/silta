@@ -77,7 +77,7 @@ package struct TaskRelationshipLink: Equatable, Sendable {
   }
 }
 
-/// Bounded document and existing party choices for the native relationship form.
+/// Current document and known external-party choices for the native relationship form.
 package struct TaskRelationshipOptions: Sendable {
   package struct Document: Sendable {
     package let reference: String
@@ -90,25 +90,33 @@ package struct TaskRelationshipOptions: Sendable {
 }
 
 extension TaskService {
-  package func relationshipOptions() throws -> TaskRelationshipOptions {
+  package func relationshipOptions(includingDocuments: Bool, includingParties: Bool) throws
+    -> TaskRelationshipOptions
+  {
     let workspace = try selected()
     return try environment.db.read { db in
       let id = try Self.workspaceID(workspace, in: db)
-      let docs = try Row.fetchAll(
+      let docs = try includingDocuments ? Self.relationshipDocuments(workspace: id, in: db) : []
+      let parties = try includingParties ? Self.knownParties(workspace: id, in: db).sorted().map { "ext:" + $0 } : []
+      return TaskRelationshipOptions(documents: docs, parties: parties)
+    }
+  }
+
+  private static func relationshipDocuments(workspace: Int64, in db: Database) throws
+    -> [TaskRelationshipOptions.Document]
+  {
+    try Row.fetchAll(
         db,
         sql: """
           SELECT uid,slug,title FROM doc
           WHERE workspace_id=? AND current_rev IS NOT NULL AND archived=0
-          ORDER BY slug LIMIT 100
-          """, arguments: [id]
+          ORDER BY slug
+          """, arguments: [workspace]
       ).compactMap { row -> TaskRelationshipOptions.Document? in
         let ref = "doc:" + (row["slug"] as String)
         guard DocService.safeReference(ref) else { return nil }
         return .init(reference: ref, title: DocService.preview(row["title"]), uid: row["uid"])
       }
-      let parties = try Self.knownParties(workspace: id, in: db).sorted().map { "ext:" + $0 }
-      return TaskRelationshipOptions(documents: docs, parties: parties)
-    }
   }
 
   /// Removes the selected native relationship, with a fresh check of the entire row.

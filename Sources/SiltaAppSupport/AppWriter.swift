@@ -126,6 +126,8 @@ public struct AppWriter: Sendable {
       draft.acceptance = task.acceptance
       draft.app = task.app
       draft.parent = task.parent
+      draft.expectedAppUID = task.creationAppUID
+      draft.expectedParentUID = task.creationParentUID
       draft.priority = task.priority
       return .createdTask(try service.addUnstarted(draft).ref)
     case .editTask(let edit):

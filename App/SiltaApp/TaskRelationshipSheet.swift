@@ -15,58 +15,6 @@ enum TaskRelationshipAction {
   }
 }
 
-@MainActor @Observable
-final class TaskRelationshipSession: Identifiable {
-  let id: ActionTarget
-  let action: TaskRelationshipAction
-  let original: AppTask
-  let tasks: [AppTask]
-  var options: AppRelationshipOptions?
-  var optionsUnavailable = false
-  var kind = AppRelationshipKind.task
-  var selection: String?
-  var text = ""
-  var reason = ""
-  var followUpDays = "7"
-  var relation = AppTaskLinkRelation.cites
-
-  init(target: ActionTarget, action: TaskRelationshipAction, original: AppTask, tasks: [AppTask]) {
-    id = target
-    self.action = action
-    self.original = original
-    self.tasks = tasks
-  }
-
-  var write: AppWrite? {
-    guard let destination, action.kinds.contains(kind) else { return nil }
-    if action == .block {
-      let input = followUpDays.trimmingCharacters(in: .whitespaces)
-      let days = Int(input)
-      guard input.isEmpty || (days ?? -1) >= 0 else { return nil }
-      return .blockTask(
-        AppTaskBlockForm(
-          task: original, target: destination, reason: reason, followUpDays: days))
-    }
-    return .linkTask(AppTaskLinkForm(task: original, target: destination, relation: relation))
-  }
-
-  private var destination: AppRelationshipTarget? {
-    if let selection {
-      switch kind {
-      case .task:
-        return tasks.first { $0.ref == selection }.map { AppRelationshipTarget(task: $0) }
-      case .document:
-        return options?.documents.first { $0.reference == selection }
-          .map { AppRelationshipTarget(document: $0) }
-      case .party: return AppRelationshipTarget(kind: .party, text: selection)
-      case .url: return nil
-      }
-    }
-    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-    return AppRelationshipTarget(kind: kind, text: text)
-  }
-}
-
 struct TaskRelationshipNotice {
   let ref: String
   let lines: [String]
@@ -76,6 +24,7 @@ struct TaskRelationshipSheet: View {
   @Bindable var model: AppModel
   @Bindable var editor: TaskRelationshipSession
   @Environment(\.dismiss) private var dismiss
+  @State private var pickerExpanded = true
 
   private var sending: Bool { model.actions.isSending(editor.id) }
   private var originalWorkspaceSelected: Bool { model.workspace == editor.id.workspace }
@@ -87,7 +36,7 @@ struct TaskRelationshipSheet: View {
         Text(editor.original.ref + " · " + editor.original.title).lineLimit(2)
           .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color("TideText"))
       }
-      fields.disabled(sending)
+      TaskSheetFields { fields.disabled(sending) }
       if let failure = model.actions.failures[editor.id] {
         ActionFailureView(failure: failure)
       } else if !originalWorkspaceSelected {
@@ -104,7 +53,10 @@ struct TaskRelationshipSheet: View {
       }
     }.padding(22).frame(width: 472)
       .interactiveDismissDisabled(sending)
-      .task { await model.loadRelationshipOptions(editor) }
+      .onChange(of: editor.kind, initial: true) {
+        pickerExpanded = true
+        if editor.optionsState == .idle { Task { await model.loadRelationshipOptions(editor) } }
+      }
   }
 
   private var fields: some View {
@@ -114,10 +66,6 @@ struct TaskRelationshipSheet: View {
           Text(kind.title).tag(kind)
         }
       }.pickerStyle(.segmented)
-        .onChange(of: editor.kind) {
-          editor.selection = nil
-          editor.text = ""
-        }
       targetField
       if editor.action == .block {
         TextField("Reason (optional)", text: $editor.reason, axis: .vertical)
@@ -142,32 +90,44 @@ struct TaskRelationshipSheet: View {
   }
 
   @ViewBuilder private var targetField: some View {
-    if editor.kind != .url {
-      Picker(editor.kind.title, selection: $editor.selection) {
-        Text("Enter a reference…").tag(String?.none)
-        switch editor.kind {
-        case .task:
-          ForEach(editor.tasks, id: \.ref) { task in
-            Text(task.ref + " " + task.title).tag(String?.some(task.ref))
-          }
-        case .document:
-          ForEach(editor.options?.documents ?? [], id: \.reference) { doc in
-            Text(doc.reference + " " + doc.title).tag(String?.some(doc.reference))
-          }
-        case .party:
-          ForEach(editor.options?.parties ?? [], id: \.self) { party in
-            Text(party).tag(String?.some(party))
-          }
-        case .url: EmptyView()
+    if editor.kind == .url {
+      TextField("URL", text: $editor.text, prompt: Text("https://")).textFieldStyle(.roundedBorder)
+    } else {
+      TaskSearchPicker(
+        title: editor.kind.pickerTitle, prompt: editor.kind.searchPrompt, choices: editor.choices,
+        selected: editor.selected, pinned: manualAction,
+        additionalChoice: editor.kind == .party ? editor.newPartyChoice : nil,
+        manualReference: editor.kind == .party ? nil : editor.manualReference,
+        expanded: $pickerExpanded, choose: editor.choose
+      ).id(editor.kind)
+      optionsStatus
+    }
+  }
+
+  private var manualAction: [TaskPickerChoice] {
+    guard editor.kind == .task || editor.kind == .document else { return [] }
+    let entity = editor.kind == .task ? "task" : "document"
+    return [
+      TaskPickerChoice(id: .manual, title: "Enter a " + entity + " reference…", icon: "plus")
+    ]
+  }
+
+  @ViewBuilder private var optionsStatus: some View {
+    if editor.kind == .document || editor.kind == .party {
+      switch editor.optionsState {
+      case .idle:
+        Button("Load choices") { Task { await model.loadRelationshipOptions(editor) } }
+          .disabled(!originalWorkspaceSelected)
+      case .loading:
+        ProgressView("Loading choices…").controlSize(.small)
+      case .failed:
+        HStack {
+          Text("Couldn’t load choices.").font(.callout).foregroundStyle(Color("SecondaryInk"))
+          Button("Retry") { Task { await model.loadRelationshipOptions(editor) } }
+            .disabled(!originalWorkspaceSelected)
         }
+      case .ready: EmptyView()
       }
-    }
-    if editor.selection == nil {
-      TextField(editor.kind.placeholder, text: $editor.text).textFieldStyle(.roundedBorder)
-    }
-    if editor.optionsUnavailable, [.document, .party].contains(editor.kind) {
-      Text("Choices are unavailable. Enter a reference to continue.")
-        .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
     }
   }
 }
@@ -182,12 +142,14 @@ extension AppRelationshipKind {
     }
   }
 
-  fileprivate var placeholder: String {
+  fileprivate var pickerTitle: String { self == .document ? "Document" : title }
+
+  fileprivate var searchPrompt: String {
     switch self {
-    case .task: "Task reference"
-    case .party: "Party name, for example design-team"
-    case .document: "Document reference"
-    case .url: "https://"
+    case .task: "Search by title or task reference"
+    case .party: "Search or enter a party name"
+    case .document: "Search by title or document reference"
+    case .url: ""
     }
   }
 }

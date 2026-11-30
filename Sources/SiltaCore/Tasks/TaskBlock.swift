@@ -37,7 +37,7 @@ package struct TaskBlock: Sendable {
     return value
   }
 
-  static func party(_ raw: String) -> String? {
+  package static func party(_ raw: String) -> String? {
     guard raw.hasPrefix("ext:") else { return nil }
     let value = String(raw.dropFirst(4))
     guard value.utf8.count <= 64,

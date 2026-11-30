@@ -204,12 +204,15 @@ extension AppModel {
 
   /// Creates a todo task. With `copyPrompt`, copies the prompt that hands it to an agent once
   /// Core has created it; the app launches nothing.
-  @discardableResult func createTask(_ task: AppNewTask, copyPrompt: Bool) -> Task<Void, Never>? {
-    guard let workspace, let running = send(.createTask(task), for: Self.newTaskTarget)
+  @discardableResult func createTask(
+    _ task: AppNewTask, copyPrompt: Bool, openingTarget: ActionTarget? = nil
+  ) -> Task<Bool, Never>? {
+    guard let workspace, openingTarget == nil || target(Self.newTaskTarget) == openingTarget,
+      let running = send(.createTask(task), for: Self.newTaskTarget)
     else { return nil }
     let name = workspaceName ?? workspace
     return Task {
-      guard case .createdTask(let ref) = await running.value else { return }
+      guard case .createdTask(let ref) = await running.value else { return false }
       var prompt: String?
       if copyPrompt, let reader {
         let text = reader.agentPrompt(task: ref, workspace: workspace, name: name)
@@ -217,6 +220,7 @@ extension AppModel {
       }
       createdPrompt = prompt
       createdTask = ref
+      return true
     }
   }
 
@@ -271,15 +275,17 @@ extension AppModel {
   }
 
   func loadRelationshipOptions(_ editor: TaskRelationshipSession) async {
-    guard let reader, taskRelationshipEditor === editor else { return }
     let workspace = editor.id.workspace
-    do {
-      let options = try await Task.detached { try reader.relationshipOptions(workspace: workspace) }
-        .value
-      if taskRelationshipEditor === editor { editor.options = options }
-    } catch {
-      if taskRelationshipEditor === editor { editor.optionsUnavailable = true }
-    }
+    let kind = editor.action == .block ? AppRelationshipKind.party : .document
+    guard let reader, taskRelationshipEditor === editor, self.workspace == workspace,
+      editor.kind == kind
+    else { return }
+    await editor.loadOptions(
+      using: {
+        try await Task.detached { try reader.relationshipOptions(workspace: workspace, kind: kind) }
+          .value
+      },
+      canApply: { self.taskRelationshipEditor === editor && self.workspace == workspace })
   }
 
   @discardableResult func saveTaskRelationship() -> Task<Void, Never>? {

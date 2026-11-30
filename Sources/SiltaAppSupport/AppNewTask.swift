@@ -30,7 +30,21 @@ public struct AppTaskFields: Equatable, Sendable {
     priority = task.priority
   }
 
-  public static func == (left: Self, right: Self) -> Bool { left.core == right.core }
+  var creationAppUID: String?
+  var creationParentUID: String?
+
+  /// Retains the identity of explicit choices shown by the New Task sheet.
+  public func keepingCreationChoices(app: AppMapApp?, parent: AppTask?) -> Self {
+    var fields = self
+    fields.creationAppUID = app?.slug == self.app ? app?.storedUID : nil
+    fields.creationParentUID = parent?.ref == self.parent ? parent?.storedUID : nil
+    return fields
+  }
+
+  public static func == (left: Self, right: Self) -> Bool {
+    left.core == right.core && left.creationAppUID == right.creationAppUID
+      && left.creationParentUID == right.creationParentUID
+  }
 
   var core: TaskEditFields {
     TaskEditFields(

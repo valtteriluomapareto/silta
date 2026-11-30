@@ -24,6 +24,10 @@ package struct TaskDraft: Sendable {
   /// Names an explicit app, or `none` for non-code work; absent takes the parent's app.
   package var app: String?
 
+  /// Identities shown by a client before the human confirmed the choices.
+  package var expectedAppUID: String?
+  package var expectedParentUID: String?
+
   /// Names existing workspace topics.
   package var topics: [String] = []
 

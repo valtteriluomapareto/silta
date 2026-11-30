@@ -33,6 +33,18 @@ public struct AppRelationshipTarget: Equatable, Sendable {
     uid = nil
   }
 
+  /// Canonical party reference accepted by the blocker form.
+  public static func partyReference(_ text: String) -> String? {
+    let target = Self(kind: .party, text: text)
+    return TaskBlock.party(target.reference).map { "ext:" + $0 }
+  }
+
+  /// Accepts the shape of an unpinned document reference. The writer resolves it in the workspace.
+  public static func documentReference(_ text: String) -> String? {
+    let target = Self(kind: .document, text: text)
+    return try? DocService.documentFilter(target.reference).map { "doc:" + $0 }  // invalid input
+  }
+
   public init(task: AppTask) {
     kind = .task
     reference = "task:" + task.ref
@@ -101,11 +113,15 @@ public struct AppTaskLinkRemoval: Equatable, Sendable {
 
 extension AppReader {
   /// Reads current document and known external-party choices without changing the workspace.
-  public func relationshipOptions(workspace: String) throws -> AppRelationshipOptions {
+  public func relationshipOptions(workspace: String, kind: AppRelationshipKind? = nil) throws
+    -> AppRelationshipOptions
+  {
     try Self.checked(home: environment.home.url) {
       try checkSchema()
       let options = try TaskService(environment: environment, workspace: workspace)
-        .relationshipOptions()
+        .relationshipOptions(
+          includingDocuments: kind == nil || kind == .document,
+          includingParties: kind == nil || kind == .party)
       return AppRelationshipOptions(
         documents: options.documents.map {
           AppRelationshipDocument(reference: $0.reference, title: $0.title, uid: $0.uid)
