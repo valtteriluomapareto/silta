@@ -49,6 +49,40 @@
       }
     }
 
+    @Test func taskEditorKeepsItsDraftAndOnlyClosesAfterTheAcceptedSave() async throws {
+      try await fixtureModel { model, reader in
+        model.inspect(task: "AC-16")
+        await model.loadTaskDetail()
+        let opening = try #require(model.taskDetail.value)
+        model.openTaskEditor(opening)
+        let editor = try #require(model.taskEditor)
+        editor.draft.title = "Keep the local draft"
+
+        var elsewhere = AppTaskFields(opening)
+        elsewhere.title = "Concurrent Acme edit"
+        _ = try AppWriter(reader: reader).perform(
+          .editTask(AppTaskEdit(original: opening, fields: elsewhere)), workspace: "acme")
+        let first = try #require(model.saveTaskEdit())
+        #expect(model.saveTaskEdit() == nil)
+        await first.value
+        #expect(model.taskEditor === editor && editor.draft.title == "Keep the local draft")
+        #expect(model.taskDetail.value?.title == elsewhere.title)
+        await model.saveTaskEdit()?.value
+        #expect(model.taskEditor === editor && editor.draft.title == "Keep the local draft")
+
+        model.taskEditor = nil
+        model.openTaskEditor(try #require(model.taskDetail.value))
+        let fresh = try #require(model.taskEditor)
+        fresh.draft.title = "Save after review"
+        await model.saveTaskEdit()?.value
+        #expect(model.taskEditor == nil)
+        #expect(model.taskDetail.value?.title == fresh.draft.title)
+        #expect(
+          model.visibleData?.snapshot?.board.todo.contains { $0.title == fresh.draft.title } == true
+        )
+      }
+    }
+
     private func fixtureModel(_ body: (AppModel, AppReader) async throws -> Void) async throws {
       let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
       defer { try? FileManager.default.removeItem(at: root) }  // cleanup
