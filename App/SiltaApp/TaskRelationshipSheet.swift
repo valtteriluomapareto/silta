@@ -40,8 +40,9 @@ final class TaskRelationshipSession: Identifiable {
   var write: AppWrite? {
     guard let destination, action.kinds.contains(kind) else { return nil }
     if action == .block {
-      guard let days = Int(followUpDays.trimmingCharacters(in: .whitespaces)), days >= 0
-      else { return nil }
+      let input = followUpDays.trimmingCharacters(in: .whitespaces)
+      let days = Int(input)
+      guard input.isEmpty || (days ?? -1) >= 0 else { return nil }
       return .blockTask(
         AppTaskBlockForm(
           task: original, target: destination, reason: reason, followUpDays: days))
@@ -122,7 +123,7 @@ struct TaskRelationshipSheet: View {
         TextField("Reason (optional)", text: $editor.reason, axis: .vertical)
           .textFieldStyle(.roundedBorder).lineLimit(2...5)
         LabeledContent("Follow up in days") {
-          TextField("Follow up in days", text: $editor.followUpDays)
+          TextField("Follow up in days", text: $editor.followUpDays, prompt: Text("7"))
             .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 72)
         }
         let message =

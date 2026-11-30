@@ -14,6 +14,8 @@
         editor.kind = .party
         editor.text = "delivery-team"
         editor.reason = "Need confirmation."
+        editor.followUpDays = ""
+        #expect(editor.write != nil)
         editor.followUpDays = "invalid"
         #expect(editor.write == nil)
         editor.followUpDays = "-1"
