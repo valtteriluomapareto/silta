@@ -34,6 +34,9 @@ struct AppShellView: View {
         }
     }
     .sheet(isPresented: $model.newTaskPresented) { NewTaskSheet(model: model) }
+    .sheet(item: $model.taskEditor) { editor in
+      EditTaskSheet(model: model, editor: editor)
+    }
     .overlay(alignment: .bottom) { CreatedTaskToast(model: model) }
     .navigationTitle(model.screenTitle)
     .toolbar(removing: .title)

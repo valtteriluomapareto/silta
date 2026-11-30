@@ -22,6 +22,8 @@ public enum AppWrite: Equatable, Sendable {
   case triageDocuments(accept: [String], reject: [String])
   /// Creates a todo task as the human; the app never starts or claims it.
   case createTask(AppNewTask)
+  /// Updates the six form fields together on the task identified by its opening snapshot.
+  case editTask(AppTaskEdit)
   /// Resolves discussion threads by their root or any post in them.
   case resolveThreads(refs: [String])
   /// Reopens resolved discussion threads.
@@ -48,8 +50,15 @@ public enum AppWrite: Equatable, Sendable {
     case .markDone: "app done"
     case .triageDocuments: "app doc-triage"
     case .createTask: "app add"
+    case .editTask: "app edit"
     case .resolveThreads: "app resolve"
     case .reopenThreads: "app reopen"
     }
   }
+}
+
+/// Results that a sheet uses after a successful write. Other actions return nil.
+public enum AppWriteReceipt: Equatable, Sendable {
+  case createdTask(String)
+  case editedTask(AppTaskEditReceipt)
 }

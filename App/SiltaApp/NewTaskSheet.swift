@@ -8,21 +8,8 @@ struct NewTaskSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var task = AppNewTask(title: "")
   @State private var copyPrompt = true
-  @FocusState private var titleFocused: Bool
-
   private var target: ActionTarget? { model.target(AppModel.newTaskTarget) }
   private var sending: Bool { target.map { model.actions.isSending($0) } ?? false }
-  private var apps: [AppMapApp] { model.visibleData?.map?.apps ?? [] }
-  private var parents: [AppTask] {
-    let board = model.visibleData?.snapshot?.board
-    return ((board?.todo ?? []) + (board?.doing ?? []) + (board?.review ?? []))
-      .filter { $0.externalRef == nil }
-      .sorted { Self.sequence($0.ref) < Self.sequence($1.ref) }
-  }
-
-  private static func sequence(_ ref: String) -> Int {
-    Int(ref.split(separator: "-").last ?? "") ?? 0
-  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -32,46 +19,9 @@ struct NewTaskSheet: View {
         Text("Your tasks go straight to Todo. An agent picks them up by priority.")
           .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
       }
-      field("Title") {
-        TextField("What should get done?", text: $task.title).textFieldStyle(.roundedBorder)
-          .focused($titleFocused)
-      }
-      HStack(alignment: .top, spacing: 16) {
-        field("App") {
-          Picker("App", selection: $task.app) {
-            Text(task.parent == nil ? "None" : "Parent's app").tag(String?.none)
-            if task.parent != nil { Text("None").tag(String?.some("none")) }
-            ForEach(apps, id: \.slug) { app in
-              Text(app.name).tag(String?.some(app.slug))
-            }
-          }.labelsHidden()
-        }
-        field("Priority") {
-          Picker("Priority", selection: $task.priority) {
-            Text("1 · High").tag(1)
-            Text("2").tag(2)
-            Text("3 · Low").tag(3)
-          }.pickerStyle(.segmented).labelsHidden()
-        }
-      }
-      field("Description · Markdown") {
-        TextEditor(text: $task.description).frame(minHeight: 60).scrollContentBackground(.hidden)
-          .padding(6).background(Color("Card"), in: .rect(cornerRadius: 8))
-          .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color("Ink").opacity(0.12)))
-      }
-      field("Acceptance · optional") {
-        TextEditor(text: $task.acceptance).frame(minHeight: 44).scrollContentBackground(.hidden)
-          .padding(6).background(Color("Card"), in: .rect(cornerRadius: 8))
-          .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color("Ink").opacity(0.12)))
-      }
-      field("Parent") {
-        Picker("Parent", selection: $task.parent) {
-          Text("None").tag(String?.none)
-          ForEach(parents, id: \.ref) { parent in
-            Text(parent.ref + " " + parent.title).tag(String?.some(parent.ref))
-          }
-        }.labelsHidden()
-      }
+      TaskFormFields(
+        draft: $task, apps: model.visibleData?.map?.apps ?? [], parents: model.taskFormParents,
+        creating: true)
       if let failure = target.flatMap({ model.actions.failures[$0] }) {
         ActionFailureView(failure: failure)
       }
@@ -87,18 +37,8 @@ struct NewTaskSheet: View {
       }
     }.padding(22).frame(width: 560)
       .onAppear {
-        titleFocused = true
         if let target { model.actions.clearFailure(target) }
       }
-  }
-
-  private func field<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content)
-    -> some View
-  {
-    VStack(alignment: .leading, spacing: 5) {
-      Text(title).font(.system(size: 12, weight: .semibold))
-      content()
-    }.frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private func create() {

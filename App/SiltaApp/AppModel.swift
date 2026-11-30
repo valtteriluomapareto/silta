@@ -6,7 +6,7 @@ import SiltaAppSupport
 final class AppModel {
   typealias Loader = @Sendable (AppLoadedData?, String?, Bool) async throws -> AppLoadedData?
   /// Runs one write; returns the created task's reference for `createTask`, else nil.
-  typealias Writer = @Sendable (AppWrite, String) async throws -> String?
+  typealias Writer = @Sendable (AppWrite, String) async throws -> AppWriteReceipt?
   private(set) var data: AppLoadedData?
   private(set) var workspace: String?
   let reader: AppReader?
@@ -65,6 +65,8 @@ final class AppModel {
   /// The task the New Task sheet created last, and the agent prompt copied for it.
   var createdTask: String?
   var createdPrompt: String?
+  var taskEditor: TaskEditSession?
+  var taskEditNotice: TaskEditNotice?
   /// The New Task sheet is open (⌘N).
   var newTaskPresented = false
   /// Writes copied text; tests replace it so they never touch the real pasteboard.
@@ -427,6 +429,8 @@ extension AppModel {
     workspaceDocuments.clear()
     docsAbout = nil
     taskDetail.clear()
+    taskEditor = nil
+    taskEditNotice = nil
     actions.selectedProposals = []
     droppingProposals = false
     actions.selectedDocuments = []

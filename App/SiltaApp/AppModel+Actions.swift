@@ -16,12 +16,12 @@ extension AppModel {
     return Task { _ = await running.value }
   }
 
-  /// `perform`, handing back what the writer returned: a created task's reference.
-  private func send(_ write: AppWrite, for ref: String) -> Task<String?, Never>? {
+  /// `perform`, handing back the receipt used by task forms.
+  private func send(_ write: AppWrite, for ref: String) -> Task<AppWriteReceipt?, Never>? {
     guard let writer, let target = target(ref), actions.begin(target) else { return nil }
     return Task {
       var failure: ActionFailure?
-      var result: String?
+      var result: AppWriteReceipt?
       do {
         result = try await writer(write, target.workspace)
       } catch {
@@ -209,7 +209,7 @@ extension AppModel {
     else { return nil }
     let name = workspaceName ?? workspace
     return Task {
-      guard let ref = await running.value else { return }
+      guard case .createdTask(let ref) = await running.value else { return }
       var prompt: String?
       if copyPrompt, let reader {
         let text = reader.agentPrompt(task: ref, workspace: workspace, name: name)
@@ -222,6 +222,38 @@ extension AppModel {
 
   /// The New Task sheet's own target, so one create runs at a time.
   static let newTaskTarget = "new-task"
+
+  /// The same open local task choices are available to both task forms.
+  var taskFormParents: [AppTask] {
+    let board = visibleData?.snapshot?.board
+    return ((board?.todo ?? []) + (board?.doing ?? []) + (board?.review ?? []))
+      .filter { $0.externalRef == nil }
+      .sorted { $0.ref.compare($1.ref, options: .numeric) == .orderedAscending }
+  }
+
+  func openTaskEditor(_ task: AppTask) {
+    guard taskEditor == nil, task.externalRef == nil, writer != nil, route == .board,
+      let target = target("edit:" + task.ref), boardSelection?.taskRef == task.ref
+    else { return }
+    actions.clearFailure(target)
+    taskEditNotice = nil
+    taskEditor = TaskEditSession(
+      target: target, original: task, apps: visibleData?.map?.apps ?? [],
+      parents: taskFormParents.filter { $0.ref != task.ref })
+  }
+
+  @discardableResult func saveTaskEdit() -> Task<Void, Never>? {
+    guard let editor = taskEditor, target(editor.id.ref) == editor.id,
+      let running = send(.editTask(editor.edit), for: editor.id.ref)
+    else { return nil }
+    return Task {
+      guard case .editedTask(let receipt) = await running.value, taskEditor === editor
+      else { return }
+      taskEditNotice = TaskEditNotice(
+        ref: editor.original.ref, children: receipt.childrenOnPreviousApp)
+      taskEditor = nil
+    }
+  }
 
   /// Resolves a thread under its own target.
   @discardableResult func resolve(thread ref: String) -> Task<Void, Never>? {

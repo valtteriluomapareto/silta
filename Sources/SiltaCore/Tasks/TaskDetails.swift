@@ -2,7 +2,7 @@
 package struct TaskDetails: Encodable, Sendable {
   let id: Int64
 
-  let uid: String
+  package let uid: String
 
   let workspaceID: Int64
 

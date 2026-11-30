@@ -18,4 +18,5 @@ public struct AppMapApp: Equatable, Sendable {
   public let lifecycle: String
   /// Canonical typed map reference.
   public let attachment: String
+  var storedUID: String?
 }

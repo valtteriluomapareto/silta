@@ -18,8 +18,12 @@
         new.app = "acme-web"
         new.parent = "AC-15"
         new.priority = 1
-        let ref = try #require(
+        let receipt = try #require(
           try AppWriter(reader: reader).perform(.createTask(new), workspace: "acme"))
+        guard case .createdTask(let ref) = receipt else {
+          Issue.record("Expected a created task reference")
+          return
+        }
         let task = try reader.task(ref, workspace: "acme")
         #expect(task.status == "todo" && task.createdBy == "human:acme")
         #expect(task.title == new.title && task.description == new.description)

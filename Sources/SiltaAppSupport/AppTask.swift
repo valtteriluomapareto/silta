@@ -3,6 +3,7 @@ import SiltaCore
 
 /// Task values shared by board cards, review attention and the inspector.
 public struct AppTask: Equatable, Sendable {
+  let storedUID: String
   /// Canonical task reference.
   public let ref: String
   /// Task title.
@@ -135,7 +136,7 @@ extension AppTask {
     detail: AppTaskDetail? = nil
   ) {
     self.init(
-      ref: task.ref, title: task.title, status: task.status, app: task.app,
+      storedUID: task.uid, ref: task.ref, title: task.title, status: task.status, app: task.app,
       priority: task.priority, description: task.description, acceptance: task.acceptance,
       plan: task.plan, planRevision: task.planRev,
       steps: MarkdownPlan.checkboxes(task.plan).map { AppPlanStep(title: $0.title, done: $0.done) },

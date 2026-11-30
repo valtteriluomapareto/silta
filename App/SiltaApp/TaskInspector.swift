@@ -23,7 +23,11 @@ struct TaskInspector: View {
               Spacer(minLength: 4)
               if let app = task.app {
                 Text(model.appName(app)).font(.system(size: 11))
-                  .foregroundStyle(Color("SecondaryInk")).help(app)
+                  .foregroundStyle(Color("SecondaryInk")).lineLimit(1).help(app)
+              }
+              if model.writer != nil, task.externalRef == nil {
+                Button("Edit…") { model.openTaskEditor(task) }
+                  .controlSize(.small).fixedSize()
               }
             }
             Text(task.title).font(.system(size: 20, weight: .bold)).tracking(-0.2)
@@ -41,6 +45,13 @@ struct TaskInspector: View {
             }
             if let waiting = TaskFacts.waiting(task) { WaitingSection(waiting: waiting) }
             properties(task)
+            if let notice = model.taskEditNotice, notice.ref == task.ref, !notice.children.isEmpty {
+              Label(
+                "Still on the previous app: " + notice.children.joined(separator: ", "),
+                systemImage: "info.circle"
+              )
+              .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
+            }
             if !task.description.isEmpty { DocumentMarkdown(task.description) }
             if !task.acceptance.isEmpty {
               VStack(alignment: .leading, spacing: 6) {

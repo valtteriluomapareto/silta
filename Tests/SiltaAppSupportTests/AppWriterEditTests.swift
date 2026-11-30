@@ -60,7 +60,8 @@
           SELECT 'acme-orders',workspace_id,repo_id,'acme-orders','Acme Orders','origin/orders'
           FROM app WHERE slug='acme-backend';
           UPDATE task SET parent_id=(SELECT id FROM task WHERE seq=18),branch='orders',
-            worktree='/tmp/acme-orders',description_md='Markdown  ' || char(10) || char(10) WHERE seq=16;
+            worktree='/tmp/acme-orders',description_md='Markdown  ' || char(10) || char(10)
+          WHERE seq=16;
           """)
         let opening = try read(reader)
         let app = try option(reader, "acme-orders")
