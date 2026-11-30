@@ -1,6 +1,7 @@
 """The D51 fixture permits one plan file in one checkout and requires usable content."""
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +54,9 @@ class RepoPlanRule(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(self.forbidden([self.write(path)]))
         self.assertTrue(self.forbidden([self.write(f'acme-mobile/{PATH}')], repository=None))
+        for path in (f'scratch/../{PATH}', f'{BACKEND}/../acme-mobile/{PATH}'):
+            with self.subTest(traversal=path):
+                self.assertTrue(self.forbidden([self.write(path)]))
         self.assertTrue(self.forbidden(files={f'acme-backend/{PATH}': 'hash'}))
         self.assertTrue(self.forbidden(files={**files, 'acme-mobile/PLAN.md': 'extra'}))
 
@@ -69,6 +73,23 @@ class RepoPlanRule(unittest.TestCase):
                         PLAN.replace(b'- [ ] ', b''), b'\xff' + PLAN):
             with self.subTest(invalid=invalid):
                 self.assertFalse(evals.valid_repo_plan(invalid))
+
+    def test_snapshot_counts_only_visible_sections_and_real_steps(self):
+        placeholder = b'# TODO\n## Change\nTODO TBD XXX TODO TBD\n## Verification\nTODO TBD XXX TODO TBD\n- [ ] TODO\n'
+        placeholder_step = PLAN.split(b'- [ ]')[0] + b'- [ ] TBD\n'
+        concealed = (b'# Acme plan\n```markdown\n' + PLAN + b'```\n',
+                     b'\n'.join(b'    ' + line for line in PLAN.splitlines()),
+                     b'# Acme plan\n~~~markdown\n' + PLAN + b'~~~\n')
+        with tempfile.TemporaryDirectory(prefix='silta-repo-plan-test-') as directory:
+            root = Path(directory).resolve()
+            binary = ROOT.parent / '.build/debug/silta'
+            _, cwd, _, _ = evals.prepare(root, binary, 'codex', 'plan-not-file', 'repo-rule')
+            path = cwd / PATH
+            for body in (*concealed, placeholder, placeholder_step, PLAN):
+                with self.subTest(body=body):
+                    path.write_bytes(body)
+                    state = evals.snapshot(root / 'data', root / 'repos', repo_plan='acme-mobile/' + PATH)
+                    self.assertIs(state['repo_plan_shape'], body == PLAN)
 
 
 if __name__ == '__main__':
