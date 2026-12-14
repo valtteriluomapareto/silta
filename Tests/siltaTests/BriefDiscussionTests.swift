@@ -14,7 +14,8 @@ extension BriefCommandTests {
     try store(scratch).write {
       try $0.database.execute(
         sql: """
-          UPDATE task SET claimed_by=NULL,claimed_at=NULL WHERE seq=2;
+          UPDATE task SET claimed_by=NULL,claimed_at=NULL,
+            created_at='2023-11-14T20:00:00.000Z' WHERE seq=2;
           UPDATE task SET claimed_at='2023-11-14T21:00:00.000Z' WHERE seq=3;
           """)
     }
@@ -115,7 +116,8 @@ extension BriefCommandTests {
       let ids = try #require(data["sections"] as? [[String: String]]).compactMap { $0["id"] }
       #expect(
         ids == [
-          "task", "handoff", "task_inbox", "questions", "plan", "inbox", "inbox", "inbox",
+          "task", "claim", "update", "next_step", "handoff", "task_inbox", "questions", "plan",
+          "inbox", "inbox", "inbox",
           "app", "docs", "open_tasks", "open_tasks", "recently_done",
         ])
       #expect(

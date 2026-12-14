@@ -206,19 +206,10 @@ package struct BriefService {
             "\(current.status): \(TaskError.shown(current.title)) (app: \(current.app ?? "unbound"))\n",
           policy: .characters
         ))
-      sections += discussion
       if let waiting = current.waiting {
-        let error = TaskError.blocked(current.ref, waiting)
-        let next = error.next.map { workspaceCommand($0, workspace: location.workspace) }
-        let followUp = current.followUpAt.map { "follow-up: " + $0 + "\n" } ?? ""
-        sections.append(
-          BriefSection(
-            id: "blockers",
-            text:
-              error.message + "\n" + BriefDiscussion.quoted(waiting.why) + followUp
-              + next.map { "next: " + $0 + "\n" }.joined()
-          ))
+        sections.append(blockers(current, waiting, location.workspace, characters))
       }
+      sections += discussion
       if !current.plan.isEmpty {
         sections.append(
           BriefPlan.section(current.plan, ref: current.ref, revision: current.planRev))
@@ -228,6 +219,25 @@ package struct BriefService {
       }
     }
     return sections
+  }
+
+  /// Keep the recovery command intact even when the quoted reason is very long.
+  private func blockers(
+    _ task: TaskDetails, _ waiting: TaskWaiting, _ workspace: String, _ characters: Int
+  ) -> BriefSection {
+    let error = TaskError.blocked(task.ref, waiting)
+    let command = workspaceCommand("silta task show " + task.ref, workspace: workspace)
+    let marker = "(reason trimmed; \(command))\n"
+    var section = BriefBudget.capped(
+      BriefSection(
+        id: "blockers", text: BriefDiscussion.quoted(waiting.why),
+        policy: .excerpt(marker: marker)),
+      characters: BriefBudget.share(15, of: characters))
+    let followUp = task.followUpAt.map { "follow-up: " + $0 + "\n" } ?? ""
+    let next = error.next.map { "next: " + workspaceCommand($0, workspace: workspace) + "\n" }
+    section.text = error.message + "\n" + section.text + followUp + next.joined()
+    section.policy = .atomic
+    return section
   }
 
   /// The description takes 6% of a larger budget and at most 600 characters otherwise;

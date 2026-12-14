@@ -44,9 +44,12 @@ struct CommentPostCommand: OutputCommand {
       environment: context.environment, workspace: workspace, approved: global.approved,
       bodyFlag: body.flag, referenceHints: true
     ).comment(target, draft, includeWorkspaceInAudit: global.ws != nil)
+    var receipt = result.comment.ref + " " + result.comment.kind
+    if result.comment.kind == "handoff" {
+      receipt += result.released ? "; claim released" : "; context saved, no claim released"
+    }
     return CommandOutput(
-      text: result.comment.ref + " " + result.comment.kind
-        + (result.released ? "; claim released" : ""), quiet: result.comment.ref,
+      text: receipt, quiet: result.comment.ref,
       data: result, warnings: result.warnings, approvalUsed: result.approvalUsed
     ).reporting(workspace)
   }

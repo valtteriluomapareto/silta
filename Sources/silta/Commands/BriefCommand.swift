@@ -8,9 +8,8 @@ struct BriefCommand: OutputCommand {
     discussion: "An explicit budget overrides the 2500-token default (800 for short/hook). "
       + "Tiny budgets retain location, task reference, settings and complete more commands. "
       + "Hook mode has a 1.5 s process deadline and silently succeeds on errors; it never "
-      + "fetches, indexes or migrates. The current task shows its newest handoff, your inbox "
-      + "items on it and an open-question count; your other inbox items follow it. "
-      + "Decisions are absent from the brief.\n"
+      + "fetches, indexes or migrates. Check current claims, newer decisions and "
+      + "open steps alongside a handoff. Task questions and your inbox follow.\n"
       + "Read task context: silta brief --task AC-1")
   static let workspaceSource = WorkspaceSource.location
   static let dataShape = Shape.object([

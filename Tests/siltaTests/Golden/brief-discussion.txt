@@ -2,6 +2,11 @@ acme / platform / api [high: explicit]
 branch: api
 task: AC-2
 doing: Acme task (app: portal)
+claim: unclaimed
+update: comment AC-2/5
+> Looks good.
+first unchecked step:
+> Acme next
 handoff AC-2/1 by agent:codex:old at 2023-11-14T21:00:00.000Z:
 > State: callback inspected.
 > Next step: wire refresh.

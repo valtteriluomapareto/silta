@@ -47,7 +47,7 @@ package struct TaskOverview: Encodable, Sendable {
     let boxes = MarkdownPlan.checkboxes(task.plan)
     steps = boxes.count
     stepsDone = boxes.count(where: \.done)
-    nextStep = boxes.first { !$0.done }.flatMap { Self.stepTitle($0, in: task.plan) }
+    nextStep = Self.firstOpenStep(in: task.plan, boxes: boxes)
     latestKind = activity.kind
     latestAt = activity.at
     latestText = Self.excerpt(activity.text)
@@ -59,7 +59,8 @@ package struct TaskOverview: Encodable, Sendable {
 
   /// Keep counting the original boxes. A multiline secret can cover an entire label,
   /// in which case there is no safe preview and a later box is not the next step.
-  private static func stepTitle(_ box: MarkdownPlan.Checkbox, in plan: String) -> String? {
+  static func firstOpenStep(in plan: String, boxes: [MarkdownPlan.Checkbox]) -> String? {
+    guard let box = boxes.first(where: { !$0.done }) else { return nil }
     let masked = SecretGuard.redacted(
       plan, matches: SecretGuard.matches(in: plan), preservingLineFeeds: true)
     let lines = masked.components(separatedBy: "\n")
@@ -76,7 +77,7 @@ package struct TaskOverview: Encodable, Sendable {
     return prefix.endIndex == line.endIndex ? line : String(prefix.dropLast()) + "…"
   }
 
-  private static func claim(_ task: TaskDetails, at date: Date, caller: String) -> Claim? {
+  static func claim(_ task: TaskDetails, at date: Date, caller: String) -> Claim? {
     guard task.externalRef == nil, task.status == "doing" else { return nil }
     guard let holder = task.claimedBy else {
       return task.resumeAvailable ? .handedOff : .unclaimed

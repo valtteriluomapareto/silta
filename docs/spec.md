@@ -876,8 +876,8 @@ party (a customer, an app store), or on something at a URL such as a tracker ite
 | `comment` | General notes | — |
 | `question` | Blocks work *beyond this session* | Listed in the inbox of the mentioned actors (default `@me`) until a qualifying live answer exists or the root is explicitly resolved. **Ask in chat first** when the human is there. |
 | `answer` | Reply to a question | The asker or current task claimer can `comment accept AC-12/5`, which resolves the thread |
-| `decision` | A choice and its reason | Shown in `brief`; `--from note:…` cites a meeting |
-| `handoff` | Where I stopped, what's next | Releases the author's own claim, preserving status. The newest one is shown first in `brief --task`. Template in `silta guide` |
+| `decision` | A choice and its reason | The newest visible decision after a handoff appears in `brief` (§12). `--from note:…` cites a meeting |
+| `handoff` | Where I stopped, what's next | Releases the author's own claim, preserving status. The newest live note appears with current facts in `brief --task`. Template in `silta guide` |
 
 - Recipients: repeatable `--to <actor>|me` and body mentions `@human:<name>`,
   `@agent:<tool>:<session>` and `@me`. Only complete actors are accepted; `me` is
@@ -943,7 +943,9 @@ party (a customer, an app store), or on something at a URL such as a tracker ite
   resolution fields and records the reopening actor in an attributed event.
 - A post receipt adds `released` beside its existing JSON fields: true only when
   that transaction released the author's own claim, false for ordinary/context-only
-  posts. Text says `handoff; claim released` on release. A resumable, unclaimed
+  posts. The handoff receipt distinguishes `claim released` from
+  `context saved, no claim released`. The latter retains `handoff_unclaimed`.
+  Quiet output still gives the post ref. A resumable, unclaimed
   `doing` task shows its actual release ref and a workspace-qualified `task start`
   hint and the additive JSON `handed_off` ref; claimed, promoted and terminal tasks
   never offer that hint or field. Deleting the release comment hides `handed_off`
@@ -1672,8 +1674,10 @@ workspace. A setting that changes the rules gets one conditional sentence, and
   what to ask whom, then pick other work. Never unblock
   while a blocker is open unless the human says so, and never write "waiting for…"
   into repo files or plans.
-- **Handoff:** always before stopping. Template: state, next step, open questions,
-  branch and sha.
+- **Handoff:** before stopping, check `session check` and leave a free-form note.
+  Include verified work, gaps, next action, questions and the actual branch and sha
+  when known. Optional waiting context does not create a blocker or question. Use
+  the corresponding command when needed. A saved note never grants approval.
 - **Reviews:** submit, read task discussion and reply to each finding with
   `--reply-to`, naming the change and proving test. Authors do not resolve findings
   unless assigned that responsibility.
@@ -1708,28 +1712,41 @@ The default budget is **2 500 tokens** (estimated as chars / 4). `--short` and
    irreversible steps, money)`. Trimming never cuts it. `--json` always has a `settings` object, empty when all are default
    (D39).
 2. **Current task** (chosen as in §8):
-   1. the newest live handoff, chosen as `task show` chooses it (creation time then
+   1. Blockers with the same guidance as a refused `task start`. Cap the quoted
+      reason at 15% of the budget with a scoped inspection marker. Then show current
+      facts for a handoff. The `claim` section distinguishes actual release
+      (showing the release ref while live), unclaimed work, current ownership,
+      expiry, unreadable claims and inactive work. Only a released, unarchived
+      local Doing task gets a conditional start command. A deleted release note
+      hides its ref without undoing release.
+   2. Bounded `update` sections identify the latest visible decision since handoff
+      and any newer activity by post ref or task event and time. Use the actual
+      current release as the boundary even when its note is deleted or a later
+      context note exists. Equal-time posts use database order. If a decision is
+      also a task inbox item, show that item once ahead of the handoff. An unanswered
+      maintainer question can be flagged separately from the caller's requests.
+      For active Doing work `next_step` quotes the first unchecked step. Masked
+      excerpts follow the overview limit (§16). These sections fit as whole units.
+   3. The newest live handoff, chosen as `task show` chooses it (creation time then
       id; still shown once resolved, and then labelled `resolved`), with its ref,
       author and time. Its body is secret-masked, then quoted line by line with `> `,
       and capped at 15% of the budget's characters with a whole
       `(handoff trimmed; silta --ws acme task show AC-12)` marker.
-   2. the caller's own inbox items on this task (see Inbox below), at most three;
+   4. The caller's own inbox items on this task (see Inbox below), at most three,
       then one `questions: N open (M answered)` line counting the task's live
-      unresolved questions, whoever they address. `task show` in `more:` has their
-      text. Then what the task is blocked on and for how long, with the same `next`
-      as a refused `task start`
-   3. the plan with step state: completed runs collapse (e.g. `1–7 done`) unless they contain open nested
+      unresolved questions, whoever they address. `task show` in `more:` has their text.
+   5. The plan with step state: completed runs collapse (e.g. `1–7 done`) unless they contain open nested
       work. Open steps keep original numbering, and the tail is trimmed. A complete marker
       such as `(plan trimmed: 32/60; silta --ws acme task show AC-12)` names the last
       represented original step and total, including completed summaries. The count
       is replaced by “no steps shown (60 total)” when no step fits; freeform plans
       retain their text and use a marker without counts.
-   4. the task description, trimmed after the plan to at most 600 characters, or 6%
+   6. The task description, trimmed after the plan to at most 600 characters, or 6%
       of a larger budget's characters (rounded down), including a complete
       `task show` marker. Global trimming keeps that marker
       whole whenever a partial description is displayed. Local capping marks the
       report truncated and leaves later app context eligible.
-   5. (M2) review state and unresolved `changes` threads with their snippets
+   7. (M2) review state and unresolved `changes` threads with their snippets
 3. **Inbox**: the caller's own attention, read in the brief's snapshot as
    `silta inbox` reads it (same categories, order, eligibility and `next` commands,
    without the 12-item cap; proposals older than 14 days stay out) at the brief's one
