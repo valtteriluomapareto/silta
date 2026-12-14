@@ -57,6 +57,33 @@ Follow the current stage's rules in [AGENTS.md](../../AGENTS.md#dogfooding). Sin
 DF1, questions, handoffs and review findings are `silta comment` threads on the
 task; GitHub keeps the PR, its `Review:` pointer comment and the slice issue.
 
+### Picking up work and handing it off
+
+- For a named task, use `silta --ws silta brief --task <ref>` and inspect
+  `silta --ws silta task show <ref>` before acting. For discovery, use
+  `silta --ws silta task ls --overview`. Keep the existing priority rule when
+  asked to work the backlog. A known task needs no extra overview read.
+- Check current ownership, blockers and decisions against the quoted handoff.
+  Resume available work from its worktree. Leave another session's claim alone.
+  Update the plan as work proceeds so the next unchecked step stays useful.
+- Before stopping, run `silta session check`. Follow `silta guide handoff` for
+  what to write. Check the receipt. An unclaimed note already saved its context.
+  Repeating it adds noise. A real blocker or question needs its own command so
+  the Board shows it. No separate Board report is needed.
+
+At the next friction review, compare seven complete UTC days before and after
+installation, excluding the rollout day. Use the same workspace and exclude
+the report actor in both windows. Count distinct agent identities, `task ls`,
+`brief`, `task show` and `handoff_unclaimed` warnings. Record missing log days.
+Treat detail reads per active identity as a workload indicator. A worktree
+identity can span sessions, and intentional inspections are useful.
+
+The log omits `--overview`, `--task` and task identifiers. Verify specific choices
+with isolated two-agent replays. Use explicit friction reports to distinguish
+deliberate context notes, attempted releases and unknowns. Check for duplicate
+work, stale decisions, claim conflicts and repeated notes. Keep private workspace
+counts outside the repository. No new logging, hook or scheduled job is needed.
+
 ## Drive Codex from another agent
 
 A coordinating agent can run Codex itself instead of asking the maintainer to paste

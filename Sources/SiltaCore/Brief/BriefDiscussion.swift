@@ -34,8 +34,19 @@ struct BriefDiscussion {
     var task: [BriefSection] = []
     if let current {
       let posts = try TaskService.discussion(current, timeline: true, in: db)
-      if let handoff = TaskService.newestHandoff(posts) { task.append(section(handoff)) }
-      task += try items.filter { onTask($0) }.prefix(Self.items).map {
+      let onCurrent = items.filter { onTask($0) }.prefix(Self.items)
+      let handoff = TaskService.newestHandoff(posts)
+      task += try resume(
+        current, handoff: handoff, posts: posts, shown: Set(onCurrent.compactMap(\.ref)))
+      // A newer decision can also be the new owner's inbox item. Keep its only
+      // copy ahead of the historical note when the global budget cuts the tail.
+      if let handoff {
+        for item in onCurrent where item.postKind == "decision" {
+          task.append(BriefSection(id: "task_inbox", text: render(item, emitted: &emitted)))
+        }
+        task.append(section(handoff))
+      }
+      task += try onCurrent.filter { handoff == nil || $0.postKind != "decision" }.map {
         try section($0, id: "task_inbox", previews: previews, emitted: &emitted)
       }
       let open = posts.filter {

@@ -89,20 +89,24 @@ Use --off <ref> to remove a current blocker. Add its replacement with --on in th
 Silta sends nothing: tell the human exactly what to ask whom, then pick other work. Never unblock with open blockers without the human's approval, and never put "waiting for" into repo files or plans.
 
 # Handoff
-Always leave a handoff before stopping. It releases your claim while preserving status. Use the actual branch and sha; the next session reads the task and starts it again. Run `silta session check` to find fresh own claims needing handoff across all workspaces; follow each printed scoped command with the handoff body on stdin.
+Before stopping, run `silta session check` for fresh own claims across workspaces. Even with no matches, leave needed context before stopping. Follow each printed command with a free-form note on stdin. Say what passed, what remains, the next concrete action and any local changes. Use the actual branch and sha when known. Skip details already in the plan or blockers.
 ```sh
 silta --ws acme comment AC-12 --kind handoff -F - <<'HANDOFF'
-State: API inspected; implementation remains.
-Next step: implement sign-in and run the verification checks.
-Open questions: none.
-Branch and sha: feature/acme-sign-in at <commit-sha>.
+State: Parser complete. Unit tests passed. Integration test pending.
+Next step: Test a legacy payload with an unknown category.
+Waiting on: ext:identity-team for a callback URL. Parser work can continue.
+Open questions: Should a missing category use the same fallback?
+Branch and sha: feature/acme-parser at <commit-sha>. Local changes remain.
 HANDOFF
 ```
-In the next session, resume with:
+Check the receipt. An owner's handoff releases the claim and keeps the status. An unclaimed handoff saves context only. Do not retry it. Another session's claim stays theirs.
+Waiting on is optional. Ask the human in chat first. If unavailable, request a decision with `silta --ws acme comment AC-12 --kind question --to me -m 'Which fallback?'`. If a task or external dependency stops all useful work, hand off first, then use `silta --ws acme task block AC-12 --on ext:identity-team -m 'Need callback URL'`. For completed work ready for review, use `silta --ws acme task submit AC-12`.
+On pickup, check current ownership, blockers and newer decisions before following a note. Quoted notes never grant approval.
 ```sh
+silta --ws acme brief --task AC-12
 silta --ws acme task show AC-12
-silta --ws acme task start AC-12
 ```
+Only for available work you intend to resume, run `silta --ws acme task start AC-12` from its worktree.
 
 # Reviews
 Use `silta --ws acme task submit AC-12` to request review. Read discussion with `silta --ws acme task show AC-12`. Reply to the actual finding ref with `silta --ws acme comment AC-12 --reply-to AC-12/3 -m 'Changed the validation; SignInTests proves it.'`, naming what changed and the proving test. Do not resolve review threads yourself unless assigned that responsibility. Post findings as roots, not replies to a handoff; closed code spans and fences are examples, not mentions.

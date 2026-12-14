@@ -166,7 +166,9 @@ blocker and major findings.
 
 Silta is built with Silta (spec §22.1, D20). **Current stage: DF1** (since
 2026-11-05; [setup](docs/dogfood/README.md)). Update this line when a stage starts.
-Start a repository dogfood session with `silta --ws silta task show <ref>`.
+For discovery, use `silta --ws silta task ls --overview`. When resuming a task,
+read `silta --ws silta brief --task <ref>` and inspect `silta --ws silta task show <ref>`
+before claiming it. Check current ownership and decisions against the quoted note.
 DF2 starts once this repository's SessionStart hook is installed and verified
 in a live session. See the [acceptance checks](docs/dogfood/agents-acceptance.md).
 
@@ -197,7 +199,9 @@ previous installs.
 - **Questions and handoffs:** `comment <ref> --kind question --to <actor> -F -` and
   `--kind handoff -F -`. Answer with `--kind answer --reply-to <question ref>`; the
   asker accepts with `comment accept <answer ref>`. Ask a human who is in the chat
-  there, not as a Silta question.
+  there, not as a Silta question. Before stopping, run `silta session check` and use
+  `silta guide handoff`. A context-only receipt means the note was saved. No retry
+  is needed. See [handoff and pickup](docs/dogfood/README.md#picking-up-work-and-handing-it-off).
 - **A claimed slice.** If `task start` answers `claimed`, another session holds the
   task. The claim belongs to the whole actor, `agent:<tool>:<session>`, and the
   session comes from the worktree. So continue in the claiming worktree
