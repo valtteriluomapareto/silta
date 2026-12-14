@@ -61,7 +61,7 @@ nonisolated struct MyWorkContent {
   ) {
     let board = snapshot.board
     let byRef = Dictionary(
-      uniqueKeysWithValues: (board.todo + board.doing + board.review + board.doneThisWeek
+      uniqueKeysWithValues: (board.todo + board.doing + board.review + board.recentlyDone
         + board.proposals).map { ($0.ref, $0) })
     let items = all ?? snapshot.work.items
     func matches(_ item: AppAttention, extra: [String] = []) -> Bool {

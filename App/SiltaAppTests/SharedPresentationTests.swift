@@ -42,7 +42,7 @@
       #expect(model.screenSummary == "9 waiting on you")
       #expect(model.headerTitle == "My work" && model.headerSummary == "9 waiting on you")
       model.inspect(task: "AC-12")
-      #expect(model.screenSummary == "7 open · 3 proposed · 4 done this week")
+      #expect(model.screenSummary == "7 open · 3 proposed · 4 done in last 7 days")
       #expect(model.boardSelection?.taskRef == "AC-12" && model.boardInspectorPresented)
       model.navigate(to: .mywork)
       #expect(model.screenSummary == "9 waiting on you")

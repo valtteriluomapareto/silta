@@ -3,6 +3,9 @@ package struct TaskInspection: Sendable {
   /// The normal detail read.
   package let task: TaskDetails
 
+  /// Same activity selection as the Board.
+  package let highlights: TaskHighlights
+
   /// Posts of the resolved threads the normal read hides, roots before replies.
   package let resolved: [CommentDetails]
 

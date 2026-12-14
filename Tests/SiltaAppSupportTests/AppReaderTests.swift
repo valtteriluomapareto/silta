@@ -41,7 +41,7 @@
         #expect(snapshot.board.todo.count == 4)
         #expect(snapshot.board.doing.count == 2)
         #expect(snapshot.board.review.map(\.ref) == ["AC-9"])
-        #expect(snapshot.board.doneThisWeek.count == 4)
+        #expect(snapshot.board.recentlyDone.count == 4)
         #expect(snapshot.board.proposals.count == 3)
         #expect(
           snapshot.board.appOpenCounts == ["acme-mobile": 3, "acme-backend": 3, "acme-web": 1])
@@ -117,16 +117,14 @@
       }
     }
 
-    @Test func completionWeekUsesMondayUTCAndClosedTime() throws {
+    @Test func completionUsesRollingSevenDaysAndClosedTime() throws {
       try withScratchDirectory { scratch in
         try AppFixtures.seed(in: scratch)
         let reader = try Self.reader(scratch)
-        var calendar = Calendar(identifier: .iso8601)
-        calendar.timeZone = .gmt
-        let week = try #require(calendar.dateInterval(of: .weekOfYear, for: AppV2Fixture.now))
+        let cutoff = AppV2Fixture.now.addingTimeInterval(-7 * 86400)
         try Self.writerEnvironment(reader.environment).db.write { tx in
           for (ref, date) in [
-            (6, week.start.addingTimeInterval(-0.001)), (7, week.start),
+            (6, cutoff.addingTimeInterval(-0.001)), (7, cutoff),
             (8, AppV2Fixture.now.addingTimeInterval(1)),
           ] {
             try tx.database.execute(
@@ -138,7 +136,7 @@
         }
         let snapshot = try reader.snapshot(workspace: "acme")
         #expect(
-          snapshot.board.doneThisWeek.map(\.ref).filter { ["AC-6", "AC-7", "AC-8"].contains($0) }
+          snapshot.board.recentlyDone.map(\.ref).filter { ["AC-6", "AC-7", "AC-8"].contains($0) }
             == ["AC-7"])
       }
     }
@@ -311,7 +309,7 @@
       }
     }
 
-    private static func writerEnvironment(
+    static func writerEnvironment(
       _ env: SiltaEnvironment, actor: ActorID? = nil
     ) -> SiltaEnvironment {
       let clock = FakeClock(now: AppV2Fixture.now)

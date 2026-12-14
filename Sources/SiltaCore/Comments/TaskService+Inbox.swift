@@ -98,7 +98,7 @@ extension TaskService {
     )
   }
 
-  private func inboxItem(_ attention: DiscussionAttention, actor: ActorID, workspace: String)
+  func inboxItem(_ attention: DiscussionAttention, actor: ActorID, workspace: String)
     -> InboxItem
   {
     let post = attention.post

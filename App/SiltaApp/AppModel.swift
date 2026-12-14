@@ -33,6 +33,10 @@ final class AppModel {
   private(set) var route: AppRoute = .mywork
   /// The Board's filters. The Show toggles for blocked and done tasks persist when the
   /// model has defaults; automated runs and tests pass none.
+  let visits: BoardVisits
+  var boardVisit: Int?
+  var boardVersions: [String: String] = [:]
+  var boardFocus = BoardFocus.all
   var boardFilter = BoardFilter() {
     didSet {
       if boardFilter.blocked != oldValue.blocked {
@@ -115,6 +119,7 @@ final class AppModel {
   ) {
     self.defaults = defaults
     self.stateDefaults = stateDefaults
+    visits = BoardVisits(defaults: stateDefaults)
     actions = ActionModel(defaults: stateDefaults)
     appColourChoices = Self.storedColours(stateDefaults)
     workspace = stateDefaults?.string(forKey: Self.lastWorkspaceKey)
@@ -166,6 +171,7 @@ final class AppModel {
             }
           }
           failure = nil
+          updateBoardVisit()
           await loadExtras(force: forced, token: token)
         }
       } catch {
@@ -266,8 +272,12 @@ final class AppModel {
     if taskDetail.value?.ref == ref { inspectedWorktrees = found }
   }
 
+}
+
+extension AppModel {
   func navigate(to route: AppRoute) {
     self.route = route
+    if route == .board { updateBoardVisit() } else { leaveBoard() }
     stateDefaults?.set(route.rawValue, forKey: Self.lastRouteKey)
   }
 
@@ -423,6 +433,7 @@ extension AppModel {
   /// Drops what belongs to the previous workspace: documents, selections, filters by app
   /// and the full inbox.
   private func clearWorkspaceState() {
+    leaveBoard()
     documents.clear()
     documentCatalog = nil
     catalogFailure = nil
@@ -500,7 +511,7 @@ extension AppModel {
       ).hiddenBlocked
       return "\(board.todo.count + board.doing.count + board.review.count) open · "
         + (hidden > 0 ? "\(hidden) blocked hidden · " : "")
-        + "\(board.proposals.count) proposed · \(board.doneThisWeek.count) done this week"
+        + "\(board.proposals.count) proposed · \(board.recentlyDone.count) done in last 7 days"
     }
     return "\(data.snapshot?.work.waitingCount ?? 0) waiting on you"
   }

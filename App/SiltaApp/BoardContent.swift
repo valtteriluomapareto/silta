@@ -5,13 +5,14 @@ import SiltaAppSupport
 /// proposals last for the session, as they did before filters.
 nonisolated struct BoardFilter: Equatable {
   var app: String?
-  var proposals = false
+  var proposals = true
   var blocked = true
   var done = true
 
   /// Filters that take tasks away: an app, hidden blocked tasks, hidden done tasks.
-  /// Showing proposals adds tasks, so it does not count.
-  var narrowingCount: Int { (app == nil ? 0 : 1) + (blocked ? 0 : 1) + (done ? 0 : 1) }
+  var narrowingCount: Int {
+    (app == nil ? 0 : 1) + (blocked ? 0 : 1) + (done ? 0 : 1) + (proposals ? 0 : 1)
+  }
   var isDefault: Bool { self == BoardFilter() }
 
   /// The toolbar label: "Filter", the chosen app, or "Filtered", with the narrowing count
@@ -44,9 +45,19 @@ nonisolated struct BoardContent {
     let color: String?
   }
   let lanes: [Lane]
+  let matches: [AppTask]
+  let totals: [BoardFocus: Int]
+  let hiddenMatches: Int
+  let changed: Set<String>
+  let today: String
+
+  func signal(_ task: AppTask) -> BoardSignal {
+    BoardSignal(task: task, asked: questions.contains(task.ref), today: today)
+  }
+
   let questions: Set<String>
   let counts: Counts
-  /// Blocked tasks the filter took off Todo. Blocked tasks that ask the human stay.
+  /// Blocked tasks the filter took off Waiting. Blocked tasks that ask the human stay.
   let hiddenBlocked: Int
   private let attention: [AppAttention]
   private let apps: [AppMapApp]
@@ -54,21 +65,12 @@ nonisolated struct BoardContent {
 
   init(
     snapshot: AppSnapshot, apps: [AppMapApp], filter: BoardFilter, search: String,
-    colours: [String: String] = [:]
+    colours: [String: String] = [:], focus: BoardFocus = .all, changed: Set<String> = []
   ) {
     let board = snapshot.board
     let questions = Set(board.questions.compactMap(\.task))
     func filtered(_ tasks: [AppTask]) -> [AppTask] {
-      tasks.filter { task in
-        (filter.app == nil || task.app == filter.app)
-          && AppSearch.matches(
-            search,
-            values: [
-              task.ref, task.title, task.description, task.app ?? "",
-              Self.appLabel(task.app, apps: apps, colours: colours)?.name ?? "",
-              task.claimedBy ?? "", task.status,
-            ])
-      }
+      Self.filtered(tasks, filter: filter, search: search, apps: apps, colours: colours)
     }
     func hideable(_ task: AppTask) -> Bool {
       task.status == "blocked" && !questions.contains(task.ref)
@@ -76,14 +78,36 @@ nonisolated struct BoardContent {
     let todo = filtered(board.todo)
     let hidden = todo.filter(hideable)
     let proposals = filtered(board.proposals)
-    let done = filtered(board.doneThisWeek)
-    let shownTodo = filter.blocked ? todo : todo.filter { !hideable($0) }
-    lanes =
-      [
-        Lane(title: "Todo", tasks: shownTodo + (filter.proposals ? proposals : [])),
-        Lane(title: "Doing", tasks: filtered(board.doing)),
-        Lane(title: "Review", tasks: filtered(board.review)),
-      ] + (filter.done ? [Lane(title: "Done this week", tasks: done)] : [])
+    let done = filtered(board.recentlyDone)
+    let waiting = todo.filter { $0.status == "blocked" && (filter.blocked || !hideable($0)) }
+    func signal(_ task: AppTask) -> BoardSignal {
+      BoardSignal(task: task, asked: questions.contains(task.ref), today: board.today)
+    }
+    let order: (AppTask, AppTask) -> Bool = { ($0.followUpAt ?? "~") < ($1.followUpAt ?? "~") }
+    var groups = [
+      Lane(title: "Todo", tasks: todo.filter { $0.status == "todo" }),
+      Lane(title: "Doing", tasks: filtered(board.doing)),
+      Lane(title: "Waiting", tasks: waiting.sorted(by: order)),
+      Lane(title: "Review", tasks: filtered(board.review)),
+    ]
+    if filter.proposals { groups.append(Lane(title: "Proposed", tasks: proposals)) }
+    if filter.done { groups.append(Lane(title: "Done · last 7 days", tasks: done)) }
+    lanes = groups
+    if focus == .needsMe {
+      let other = Self.missingQuestions(board, groups: groups, questions: questions)
+      groups.append(Lane(title: "Questions", tasks: filtered(other)))
+    }
+    let cards = board.cards
+    let totals: [BoardFocus: Int] = [
+      .all: cards.count, .waiting: cards.filter { $0.waiting != nil }.count,
+      .changed: cards.filter { changed.contains($0.storedUID) }.count,
+      .needsMe: cards.filter { signal($0).needsMe }.count + board.otherQuestions.count,
+    ]
+    matches = Self.focused(groups, focus: focus, changed: changed, signal: signal)
+    self.totals = totals
+    hiddenMatches = totals[focus, default: 0] - matches.count
+    self.changed = changed
+    today = board.today
     counts = Counts(blocked: hidden.count, proposed: proposals.count, done: done.count)
     hiddenBlocked = filter.blocked ? 0 : hidden.count
     attention = board.questions
@@ -92,7 +116,54 @@ nonisolated struct BoardContent {
     self.colours = colours
   }
 
-  /// The Todo footnote for hidden blocked tasks; nil when none are hidden.
+  private static func missingQuestions(
+    _ board: AppBoard, groups: [Lane],
+    questions: Set<String>
+  ) -> [AppTask] {
+    let visible = Set(groups.flatMap(\.tasks).map(\.ref))
+    let missing = (board.otherQuestions + board.proposals + board.recentlyDone).filter {
+      questions.contains($0.ref) && !visible.contains($0.ref)
+    }
+    return missing
+  }
+
+  private static func filtered(
+    _ tasks: [AppTask], filter: BoardFilter, search: String,
+    apps: [AppMapApp], colours: [String: String]
+  ) -> [AppTask] {
+    tasks.filter { task in
+      (filter.app == nil || task.app == filter.app)
+        && AppSearch.matches(
+          search,
+          values: [
+            task.ref, task.title, task.description, task.app ?? "",
+            Self.appLabel(task.app, apps: apps, colours: colours)?.name ?? "",
+            task.claimedBy ?? "", task.status, task.waiting?.why ?? "",
+            task.waiting?.on.joined(separator: " ") ?? "",
+          ])
+    }
+  }
+
+  private static func focused(
+    _ groups: [Lane], focus: BoardFocus, changed: Set<String>,
+    signal: (AppTask) -> BoardSignal
+  ) -> [AppTask] {
+    let visible = groups.flatMap(\.tasks)
+    switch focus {
+    case .all: return visible
+    case .waiting: return visible.filter { $0.waiting != nil }
+    case .needsMe:
+      return visible.filter { signal($0).needsMe }.sorted(by: {
+        signal($0).order < signal($1).order
+      })
+    case .changed:
+      return visible.filter { changed.contains($0.storedUID) }.sorted {
+        $0.activity.at > $1.activity.at
+      }
+    }
+  }
+
+  /// The Waiting footnote for hidden blocked tasks; nil when none are hidden.
   var hiddenBlockedText: String? {
     switch hiddenBlocked {
     case 0: nil

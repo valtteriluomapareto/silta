@@ -45,8 +45,11 @@ The [Mac app actions plan](mac-app-actions.md) covers in-app writes.
   inbox cap of twelve, and "Show all" reloads My work with the whole inbox
   (`inbox --for me --all`, proposals older than 14 days included) until "Show fewer" or
   a workspace switch. The badge keeps the capped count.
-- **Board:** blocked tasks stay in Todo with a blocked label; lanes show plan
-  progress, and a task inspector shows the plan, claim,
+- **Board** shows Todo, Doing, Waiting and Review, with proposals and seven days
+  of completions. Changed compares each task with its last displayed version on
+  this Mac. Needs me counts each task once across open questions, reviews, proposals
+  and actionable blockers. Cards and the inspector share the latest activity and
+  next step. The inspector shows the plan, claim,
   properties and discussion. Paper "App features v1": it also shows what `task show`
   returns: each blocker with Core's ready state, the reason and follow-up day; acceptance;
   the result with its final `Friction:` line set apart; the completion commit, pull

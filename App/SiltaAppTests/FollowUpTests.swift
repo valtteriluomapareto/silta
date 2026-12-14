@@ -21,6 +21,11 @@
           snapshot: snapshot, apps: [], search: "",
           now: AppV2Fixture.now.addingTimeInterval(8.5 * 86_400))
         let replan = try #require(content.followUps.first { $0.task.ref == "AC-16" })
+        let board = BoardContent(
+          snapshot: snapshot, apps: [], filter: BoardFilter(), search: "",
+          focus: .needsMe)
+        let dropped = try #require(board.matches.first { $0.ref == "AC-16" })
+        #expect(board.signal(dropped).reason == "Needs replanning")
         #expect(replan.replan)
         #expect(replan.title == "Re-plan: Paginate the orders endpoint")
         #expect(replan.subtitle == "A blocker was dropped: AC-18 · blocked 8 days")
@@ -44,6 +49,13 @@
         let later = try AppReader(home: home, user: "acme", now: { now })
         let content = MyWorkContent(
           snapshot: try later.snapshot(workspace: "acme"), apps: [], search: "", now: now)
+        let row = try later.task("AC-16", workspace: "acme")
+        let early = BoardSignal(task: row, asked: false, today: "2026-11-22")
+        #expect(!early.needsMe && early.followUp == "Follow up 2026-11-23")
+        let today = BoardSignal(task: row, asked: true, today: "2026-11-23")
+        #expect(today.needsMe && today.reason == "Follow up today · Answer")
+        let overdue = BoardSignal(task: row, asked: false, today: "2026-11-25")
+        #expect(overdue.needsMe && overdue.followUp == "2 days overdue")
         let due = try #require(content.followUps.first)
         #expect(!due.replan && due.title == "Follow up: Paginate the orders endpoint")
         #expect(due.subtitle == "Follow-up was due 2 days ago · blocked 8 days")

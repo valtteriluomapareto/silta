@@ -96,7 +96,8 @@ extension TaskService {
       let unmet =
         task.status == "blocked" ? try Self.unmet(task, in: db) : (open: [], dropped: [])
       return TaskInspection(
-        task: task, resolved: try Self.resolvedThreads(task, in: db),
+        task: task, highlights: try Self.highlights([task], in: db)[task.id] ?? TaskHighlights(),
+        resolved: try Self.resolvedThreads(task, in: db),
         related: try Self.relatives(task, in: db), open: unmet.open, dropped: unmet.dropped)
     }
   }
@@ -169,23 +170,6 @@ extension TaskService {
     return task
   }
 
-  /// Reads the latest actual submission for a task currently awaiting review.
-  package func reviewSubmission(_ ref: String) throws -> TaskEvent? {
-    let workspace = try selected()
-    return try environment.db.read { db in
-      let task = try Self.lookup(ref, workspace: workspace, in: db)
-      guard task.status == "review",
-        let row = try Row.fetchOne(
-          db,
-          sql: """
-            SELECT kind,actor,body,created_at FROM task_event
-            WHERE task_id=? AND kind='status' AND body='review' ORDER BY id DESC LIMIT 1
-            """, arguments: [task.id])
-      else { return nil }
-      return try Self.safeEvent(row, in: db)
-    }
-  }
-
   private static func hiddenResolvedThreads(
     _ task: TaskDetails, displayed comments: [CommentDetails], in db: Database
   ) throws -> Int {
@@ -220,19 +204,6 @@ extension TaskService {
           """, arguments: [workspaceRow["id"] as Int64, seq])
     else { throw TaskError.notFound("task " + raw) }
     return TaskDetails(row: row)
-  }
-
-  /// Board rows with the resume state a detail read gives, read in one transaction, so a
-  /// list view can tell a released claim from a promoted task. The list read itself, and
-  /// so `task ls --json`, stays unchanged.
-  package func withResumeState(_ tasks: [TaskDetails]) throws -> [TaskDetails] {
-    try environment.db.read { db in
-      try tasks.map { task in
-        var task = task
-        try Self.resume(&task, in: db)
-        return task
-      }
-    }
   }
 
   /// Marks a Doing task whose last claim event was a release as resumable, naming the

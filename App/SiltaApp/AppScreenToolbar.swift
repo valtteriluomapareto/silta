@@ -84,7 +84,7 @@ private struct BoardFilterMenu: View {
       Section("Show") {
         Toggle(label("Blocked tasks", counts?.blocked), isOn: $model.boardFilter.blocked)
         Toggle(label("Proposed tasks", counts?.proposed), isOn: $model.boardFilter.proposals)
-        Toggle(label("Done this week", counts?.done), isOn: $model.boardFilter.done)
+        Toggle(label("Done · last 7 days", counts?.done), isOn: $model.boardFilter.done)
       }
       Section("App") {
         Picker("App", selection: $model.boardFilter.app) {

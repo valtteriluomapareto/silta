@@ -7,221 +7,174 @@ struct BoardView: View {
 
   var body: some View {
     Group {
-      if let snapshot = model.visibleData?.snapshot {
+      if let data = model.visibleData, let snapshot = data.snapshot {
+        let changed = Set(
+          model.boardVersions.compactMap { uid, version in
+            model.visits.changed(uid, version) ? uid : nil
+          })
         let content = BoardContent(
-          snapshot: snapshot, apps: model.visibleData?.map?.apps ?? [],
-          filter: model.boardFilter, search: model.search, colours: model.chosenAppColours)
-        GeometryReader { geometry in
-          let laneWidth = max(180, (geometry.size.width - 28) / 3)
-          let open = content.lanes.filter { $0.title != "Done this week" }
-          let done = content.lanes.first { $0.title == "Done this week" }
-          ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-              ForEach(open.prefix(2)) { lane in
-                ScrollView { laneView(lane, content: content) }.frame(width: laneWidth)
-              }
-              ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                  ForEach(open.dropFirst(2)) { laneView($0, content: content) }
-                  if let done { doneList(done, content: content) }
+          snapshot: snapshot, apps: data.map?.apps ?? [],
+          filter: model.boardFilter, search: model.search, colours: model.chosenAppColours,
+          focus: model.boardFocus, changed: changed)
+        VStack(alignment: .leading, spacing: 14) {
+          ViewThatFits(in: .horizontal) {
+            filters(content)
+            ScrollView(.horizontal) { filters(content) }.scrollIndicators(.hidden)
+          }.fixedSize(horizontal: false, vertical: true)
+          Divider()
+          if content.hiddenMatches > 0 {
+            hidden(content)
+          }
+          if model.boardFocus == .all {
+            GeometryReader { geometry in
+              let compact = geometry.size.width < 900
+              let groups =
+                geometry.size.width < 440
+                ? [["Waiting", "Doing", "Review", "Todo", "Proposed", "Done · last 7 days"]]
+                : compact
+                  ? [["Waiting", "Todo", "Proposed"], ["Doing", "Review", "Done · last 7 days"]]
+                  : [
+                    ["Todo", "Proposed"], ["Doing"], ["Waiting"], ["Review", "Done · last 7 days"],
+                  ]
+              HStack(alignment: .top, spacing: 12) {
+                ForEach(groups, id: \.self) { titles in
+                  ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 11) {
+                      ForEach(titles, id: \.self) { title in
+                        if let lane = content.lanes.first(where: { $0.title == title }) {
+                          laneView(lane, content: content)
+                        }
+                      }
+                    }.padding(3)
+                  }.frame(maxWidth: .infinity)
                 }
-              }.frame(width: laneWidth)
-            }.padding(.horizontal, 2).padding(.top, 4)
+              }
+            }
+          } else {
+            focused(content)
           }
         }
       }
-    }
-    .foregroundStyle(Color("Ink"))
-    .seaInspector(isPresented: model.boardInspectorPresented, width: $inspectorWidth) {
-      TaskInspector(model: model)
-    }
-  }
-
-  private func laneView(_ lane: BoardContent.Lane, content: BoardContent) -> some View {
-    LazyVStack(alignment: .leading, spacing: 10) {
-      laneHeader(lane)
-      let hidden = lane.title == "Todo" ? content.hiddenBlockedText : nil
-      if lane.tasks.isEmpty && hidden == nil {
-        Text(model.search.isEmpty ? "No tasks" : "No matches")
-          .font(.system(size: 12)).foregroundStyle(Color("ShoreInk")).padding(.vertical)
+    }.foregroundStyle(Color("Ink"))
+      .seaInspector(isPresented: model.boardInspectorPresented, width: $inspectorWidth) {
+        TaskInspector(model: model)
       }
-      ForEach(lane.tasks, id: \.ref) { task in
-        card(task, content: content)
+  }
+
+  private func filters(_ content: BoardContent) -> some View {
+    HStack(spacing: 4) {
+      ForEach(BoardFocus.allCases, id: \.self) { focus in
+        let selected = focus == model.boardFocus
+        Button {
+          model.boardFocus = focus
+        } label: {
+          HStack(spacing: 5) {
+            switch focus {
+            case .changed: StatusDot(color: Color("TideText"))
+            case .waiting: Image(systemName: "pause.circle")
+            case .needsMe: Image(systemName: "flag").foregroundStyle(Color("Warning"))
+            case .all: EmptyView()
+            }
+            Text(focus.rawValue)
+            if focus != .all {
+              Text(content.totals[focus, default: 0], format: .number).monospacedDigit()
+            }
+          }.font(.system(size: 13, weight: selected ? .semibold : .medium))
+            .foregroundStyle(Color(selected ? "TideText" : "Ink"))
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(selected ? Color("Card") : .clear, in: .rect(cornerRadius: 9))
+            .contentShape(.rect)
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+      }.fixedSize()
+      Spacer(minLength: 0)
+      if let previous = model.visits.previous {
+        ViewThatFits {
+          Text("Since \(previous.formatted(.dateTime.weekday().hour().minute()))")
+          Text("Since last visit")
+          EmptyView()
+        }.font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
       }
-      if let hidden { hiddenBlocked(hidden) }
-    }.padding(.bottom, 8)
+    }
   }
 
-  /// Hidden blocked tasks leave a trace in Todo, with a way to bring them back.
-  private func hiddenBlocked(_ text: String) -> some View {
-    HStack(spacing: 8) {
-      Image(systemName: "pause.circle").font(.system(size: 12))
-      Text(text)
-        .font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading)
-      Button("Show") { model.boardFilter.blocked = true }.buttonStyle(.plain)
-        .font(.system(size: 12, weight: .medium)).foregroundStyle(Color("TideText"))
-        .accessibilityLabel("Show blocked tasks")
-    }.foregroundStyle(Color("SecondaryInk")).padding(.horizontal, 14).padding(.vertical, 10)
-      .overlay(
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-          .strokeBorder(Color("PaneBorder"), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+  private func hidden(_ content: BoardContent) -> some View {
+    HStack {
+      let count = content.hiddenMatches
+      Text("Search and filters hide \(count) \(count == 1 ? "task" : "tasks")")
+      Button("Clear search and filters") {
+        model.search = ""
+        model.resetBoardFilter()
+      }.buttonStyle(.link)
+    }.font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
   }
 
-  private func laneHeader(_ lane: BoardContent.Lane) -> some View {
+  @ViewBuilder private func focused(_ content: BoardContent) -> some View {
+    if content.matches.isEmpty {
+      let caughtUp = model.boardFocus == .changed && content.hiddenMatches == 0
+      ContentUnavailableView {
+        Label(
+          caughtUp ? "No changes since your last visit" : "No matching tasks",
+          systemImage: caughtUp ? "checkmark.circle" : "magnifyingglass")
+      } actions: {
+        if caughtUp, let count = content.totals[.needsMe], count > 0 {
+          Button("Needs me · \(count)") { model.boardFocus = .needsMe }
+        }
+      }
+    } else {
+      HStack {
+        Text("\(content.matches.count) \(content.matches.count == 1 ? "task" : "tasks")")
+          .font(.system(size: 14, weight: .semibold))
+        Spacer()
+        Text(
+          model.boardFocus == .changed
+            ? "Latest first"
+            : model.boardFocus == .waiting ? "Follow-up date" : "Most urgent first"
+        )
+        .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
+      }
+      ScrollView {
+        LazyVStack(spacing: 10) {
+          ForEach(content.matches, id: \.storedUID) { task in
+            card(task, content)
+          }
+        }.padding(3)
+      }.id(model.boardFocus)
+    }
+  }
+
+  @ViewBuilder private func laneView(_ lane: BoardContent.Lane, content: BoardContent) -> some View
+  {
+    let title = lane.title
     HStack(spacing: 7) {
-      if lane.title == "Todo" {
+      if title == "Todo" {
         Circle().strokeBorder(Color("ShoreInk"), lineWidth: 1.5).frame(width: 8, height: 8)
+      } else if title == "Waiting" || title == "Proposed" {
+        Image(systemName: title == "Waiting" ? "pause.circle" : "flag")
+          .font(.system(size: 12)).foregroundStyle(Color("Warning"))
       } else {
-        StatusDot(color: laneColor(lane.title))
+        StatusDot(
+          color: Color(title == "Doing" ? "TideText" : title == "Review" ? "Warning" : "Success"))
       }
-      Text(lane.title).font(.system(size: 13, weight: .semibold))
+      Text(title).font(.system(size: 13, weight: .semibold))
       Spacer(minLength: 0)
       Text(lane.tasks.count, format: .number).font(.system(size: 12))
         .foregroundStyle(Color("ShoreInk"))
-    }.padding(.horizontal, 4).padding(.bottom, 4).accessibilityElement(children: .combine)
+    }.padding(.horizontal, 4).padding(.top, 5).accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
-  }
-
-  /// Done tasks read as a compact list: they need a glance, not cards.
-  private func doneList(_ lane: BoardContent.Lane, content: BoardContent) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-      laneHeader(lane)
-      VStack(alignment: .leading, spacing: 9) {
-        if lane.tasks.isEmpty {
-          Text(model.search.isEmpty ? "No tasks" : "No matches").font(.system(size: 12))
-        }
-        ForEach(lane.tasks, id: \.ref) { task in
-          let selected = model.boardSelection?.taskRef == task.ref
-          Button {
-            model.inspect(task: task.ref)
-          } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-              appSquare(content.appLabel(for: task), size: 7)
-              Text(task.ref).font(.system(size: 11, design: .monospaced))
-              Text(task.title).font(.system(size: 13)).lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }.foregroundStyle(Color(selected ? "TideText" : "SecondaryInk")).contentShape(.rect)
-          }.buttonStyle(.plain).help(task.title)
-            .accessibilityLabel(content.accessibilityLabel(for: task, asked: false))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .taskMenu(model.menuItems(for: task), model: model)
-        }
-      }.padding(.horizontal, 12).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading).seaPane(radius: 12)
+    if lane.tasks.isEmpty {
+      Text(model.search.isEmpty ? "No tasks" : "No matches")
+        .font(.system(size: 12)).foregroundStyle(Color("ShoreInk")).padding(.vertical, 6)
+    }
+    ForEach(lane.tasks, id: \.storedUID) { task in
+      card(task, content)
     }
   }
 
-  private func card(_ task: AppTask, content: BoardContent) -> some View {
-    let asked = content.questions.contains(task.ref)
-    let done = task.status == "done"
-    let selected = model.boardSelection?.taskRef == task.ref
-    return Button {
-      model.inspect(task: task.ref)
-    } label: {
-      VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 6) {
-          if let label = content.appLabel(for: task) {
-            appSquare(label, size: 8)
-            Text(label.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
-              .foregroundStyle(Color(label.color ?? "SecondaryInk")).help(label.name)
-          }
-          Spacer(minLength: 0)
-          Text(task.ref).font(.system(size: 11, design: .monospaced)).lineLimit(1)
-            .foregroundStyle(Color("SecondaryInk"))
-          if asked {
-            Circle().fill(Color("AttentionMarker")).frame(width: 7, height: 7).help("Asked you")
-          }
-        }
-        Text(task.title).font(.system(size: 14, weight: selected ? .semibold : .medium))
-          .foregroundStyle(Color(done ? "SecondaryInk" : "Ink"))
-          .lineLimit(3).lineSpacing(2).help(task.title)
-        if task.status == "blocked" || task.status == "proposed" {
-          Label(
-            task.status.capitalized,
-            systemImage: task.status == "blocked" ? "pause.circle" : "sparkle"
-          )
-          .font(.system(size: 11)).foregroundStyle(Color("Warning"))
-        }
-        if task.status == "doing", !task.steps.isEmpty {
-          TaskStepBar(steps: task.steps)
-        }
-        if let now = model.visibleData?.checkedAt,
-          let metadata = TaskPresentation.cardMetadata(
-            task, asked: asked, questionAuthor: content.questionAuthor(for: task.ref), now: now)
-        {
-          Text(metadata).font(.system(size: 11))
-            .foregroundStyle(Color(task.claimExpired(at: now) ? "Warning" : "SecondaryInk"))
-            .lineLimit(2).help(metadata)
-        }
-      }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(
-        .vertical, 12
-      )
-      .modifier(BoardCardSurface(task: task, selected: selected))
-    }.buttonStyle(.plain).accessibilityElement(children: .ignore)
-      .accessibilityAddTraits(selected ? .isSelected : [])
-      .accessibilityLabel(content.accessibilityLabel(for: task, asked: asked))
-      .taskMenu(model.menuItems(for: task), model: model)
+  private func card(_ task: AppTask, _ content: BoardContent) -> some View {
+    let visit = model.boardVisit
+    return BoardCard(model: model, content: content, signal: content.signal(task))
+      .onScrollVisibilityChange(threshold: 0.5) { visible in
+        if visible, let visit { model.displayed(task, during: visit) }
+      }.id("\(visit ?? 0):\(model.failure == nil):\(task.storedUID):" + task.activity.version)
   }
-
-  /// The app's sidebar square; an app missing from the map draws none.
-  @ViewBuilder private func appSquare(_ label: BoardContent.AppLabel?, size: CGFloat) -> some View {
-    if let color = label?.color {
-      RoundedRectangle(cornerRadius: size * 0.375).fill(Color(color)).frame(
-        width: size, height: size
-      )
-      .accessibilityHidden(true)
-    }
-  }
-
-  private func laneColor(_ title: String) -> Color {
-    switch title {
-    case "Doing": Color("TideText")
-    case "Review": Color("Warning")
-    case "Done this week": Color("Success")
-    default: Color("SecondaryInk")
-    }
-  }
-}
-
-private struct TaskStepBar: View {
-  let steps: [AppPlanStep]
-  var body: some View {
-    HStack(spacing: 3) {
-      ForEach(steps.indices, id: \.self) { index in
-        RoundedRectangle(cornerRadius: 2)
-          .fill(steps[index].done ? Color("TideText") : Color("Ink").opacity(0.12))
-      }
-    }.frame(height: 3).padding(.vertical, 2).accessibilityHidden(true)
-  }
-}
-
-private struct BoardCardSurface: ViewModifier {
-  let task: AppTask
-  let selected: Bool
-  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-  func body(content: Content) -> some View {
-    content
-      .background(
-        reduceTransparency ? Color("Canvas") : Color(task.status == "done" ? "Pane" : "Card"),
-        in: .rect(cornerRadius: 14, style: .continuous)
-      )
-      .overlay(cardBorder(task, selected: selected))
-      .background {
-        if selected {
-          RoundedRectangle(cornerRadius: 17, style: .continuous)
-            .fill(Color("AccentColor").opacity(0.14)).padding(-3)
-        }
-      }
-  }
-
-  private func cardBorder(_ task: AppTask, selected: Bool) -> some View {
-    RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(
-      selected
-        ? Color("AccentColor")
-        : task.status == "proposed" ? Color("Warning") : Color("PaneBorder"),
-      style: StrokeStyle(
-        lineWidth: selected ? 2 : 1, dash: task.status == "proposed" ? [4, 3] : []))
-  }
-
 }
