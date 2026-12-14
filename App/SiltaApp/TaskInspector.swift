@@ -9,118 +9,125 @@ struct TaskInspector: View {
 
   var body: some View {
     GeometryReader { geometry in
-      ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-          if let task = detail.value {
-            HStack(spacing: 8) {
-              CopyValue(value: task.ref, title: "Copy reference")
-              HStack(spacing: 5) {
-                statusDot(task.status)
-                Text(task.status.capitalized).font(.system(size: 11, weight: .semibold))
-              }.padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Color("Card"), in: .capsule)
-                .overlay(Capsule().strokeBorder(Color("Ink").opacity(0.08)))
-              Spacer(minLength: 4)
-              if let app = task.app {
-                Text(model.appName(app)).font(.system(size: 11))
-                  .foregroundStyle(Color("SecondaryInk")).lineLimit(1).help(app)
-              }
-              if model.writer != nil, task.externalRef == nil {
-                Button("Edit…") { model.openTaskEditor(task) }
-                  .controlSize(.small).fixedSize()
-              }
-            }
-            Text(task.title).font(.system(size: 20, weight: .bold)).tracking(-0.2)
-              .textSelection(.enabled)
-            if let now = model.visibleData?.checkedAt,
-              let banner = TaskPresentation.claimBanner(task, now: now)
-            {
-              ClaimBannerView(
-                banner: banner, prompt: task.claimExpiresAt == nil ? nil : resumePrompt(task),
-                reveal: TaskMenu.reveal(task, existing: model.inspectedWorktrees)
-              ) { model.run($0) }
-            }
-            if let handoff = TaskFacts.handoff(task) {
-              HandoffNote(text: handoff, prompt: resumePrompt(task))
-            }
-            TaskBlockersSection(model: model, task: task)
-            properties(task)
-            if let notice = model.taskEditNotice, notice.ref == task.ref, !notice.children.isEmpty {
-              Label(
-                "Still on the previous app: " + notice.children.joined(separator: ", "),
-                systemImage: "info.circle"
-              )
-              .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
-            }
-            if !task.description.isEmpty { DocumentMarkdown(task.description) }
-            if !task.acceptance.isEmpty {
-              VStack(alignment: .leading, spacing: 6) {
-                Overline("Acceptance")
-                DocumentMarkdown(task.acceptance)
-              }
-            }
-            if let result = TaskFacts.result(task) { ResultSection(result: result) }
-            if !task.plan.isEmpty {
-              VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                  Overline("Plan")
-                  Spacer()
-                  Text(TaskPresentation.progress(task.steps, revision: task.planRevision))
-                    .font(.system(size: 11)).foregroundStyle(Color("SecondaryInk"))
+      ScrollViewReader { proxy in
+        ScrollView {
+          VStack(alignment: .leading, spacing: 16) {
+            if let task = detail.value {
+              HStack(spacing: 8) {
+                CopyValue(value: task.ref, title: "Copy reference")
+                HStack(spacing: 5) {
+                  statusDot(task.status)
+                  Text(task.status.capitalized).font(.system(size: 11, weight: .semibold))
+                }.padding(.horizontal, 8).padding(.vertical, 3)
+                  .background(Color("Card"), in: .capsule)
+                  .overlay(Capsule().strokeBorder(Color("Ink").opacity(0.08)))
+                Spacer(minLength: 4)
+                if let app = task.app {
+                  Text(model.appName(app)).font(.system(size: 11))
+                    .foregroundStyle(Color("SecondaryInk")).lineLimit(1).help(app)
                 }
-                let current = task.steps.firstIndex { !$0.done }
-                ForEach(Array(task.steps.enumerated()), id: \.offset) { index, step in
-                  HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(
-                      systemName: step.done
-                        ? "checkmark.circle.fill"
-                        : index == current ? "smallcircle.filled.circle" : "circle"
-                    )
-                    .foregroundStyle(
-                      Color(step.done || index == current ? "TideText" : "SecondaryInk")
-                    )
-                    .accessibilityLabel(
-                      step.done ? "Complete" : index == current ? "Current step" : "Incomplete")
-                    Text(step.title).fontWeight(index == current ? .semibold : .regular)
-                      .foregroundStyle(Color(step.done ? "SecondaryInk" : "Ink"))
-                  }.font(.system(size: 13))
+                if model.writer != nil, task.externalRef == nil {
+                  Button("Edit…") { model.openTaskEditor(task) }
+                    .controlSize(.small).fixedSize()
                 }
-                DisclosureGroup("Full plan") { Text(task.plan).textSelection(.enabled) }
-                  .font(.system(size: 12))
               }
-            }
-            let subtasks = TaskFacts.subtasks(task)
-            if !subtasks.isEmpty {
-              ReferenceList(
-                title: "Subtasks",
-                rows: subtasks.map { ReferenceList.Row(ref: $0.ref, text: $0.title) })
-            }
-            TaskLinksSection(model: model, task: task)
-            DiscussionView(model: model, task: task).id(task.ref)
-            actions(task)
-            if let failure = detail.failure {
-              Label(failure, systemImage: "exclamationmark.triangle")
+              Text(task.title).font(.system(size: 20, weight: .bold)).tracking(-0.2)
+                .textSelection(.enabled)
+              LatestUpdate(model: model, task: task) { target in
+                proxy.scrollTo(target, anchor: .top)
+              }
+              if let now = model.visibleData?.checkedAt,
+                let banner = TaskPresentation.claimBanner(task, now: now)
+              {
+                ClaimBannerView(
+                  banner: banner, prompt: task.claimExpiresAt == nil ? nil : resumePrompt(task),
+                  reveal: TaskMenu.reveal(task, existing: model.inspectedWorktrees)
+                ) { model.run($0) }
+              }
+              if let handoff = TaskFacts.handoff(task) {
+                HandoffNote(text: handoff, prompt: resumePrompt(task))
+              }
+              TaskBlockersSection(model: model, task: task).id("blockers")
+              if task.waiting != nil { BoardFollowUp(model: model, task: task) }
+              properties(task).id("properties")
+              if let notice = model.taskEditNotice, notice.ref == task.ref, !notice.children.isEmpty
+              {
+                Label(
+                  "Still on the previous app: " + notice.children.joined(separator: ", "),
+                  systemImage: "info.circle"
+                )
                 .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
-              Button("Retry") { Task { await model.loadTaskDetail() } }
+              }
+              if !task.description.isEmpty { DocumentMarkdown(task.description) }
+              if !task.acceptance.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                  Overline("Acceptance")
+                  DocumentMarkdown(task.acceptance)
+                }
+              }
+              if let result = TaskFacts.result(task) { ResultSection(result: result).id("result") }
+              if !task.plan.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                  HStack {
+                    Overline("Plan")
+                    Spacer()
+                    Text(TaskPresentation.progress(task.steps, revision: task.planRevision))
+                      .font(.system(size: 11)).foregroundStyle(Color("SecondaryInk"))
+                  }
+                  let current = task.steps.firstIndex { !$0.done }
+                  ForEach(Array(task.steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                      Image(
+                        systemName: step.done
+                          ? "checkmark.circle.fill"
+                          : index == current ? "smallcircle.filled.circle" : "circle"
+                      )
+                      .foregroundStyle(
+                        Color(step.done || index == current ? "TideText" : "SecondaryInk")
+                      )
+                      .accessibilityLabel(
+                        step.done ? "Complete" : index == current ? "Current step" : "Incomplete")
+                      Text(step.title).fontWeight(index == current ? .semibold : .regular)
+                        .foregroundStyle(Color(step.done ? "SecondaryInk" : "Ink"))
+                    }.font(.system(size: 13))
+                  }
+                  DisclosureGroup("Full plan") { Text(task.plan).textSelection(.enabled) }
+                    .font(.system(size: 12))
+                }.id("plan")
+              }
+              let subtasks = TaskFacts.subtasks(task)
+              if !subtasks.isEmpty {
+                ReferenceList(
+                  title: "Subtasks",
+                  rows: subtasks.map { ReferenceList.Row(ref: $0.ref, text: $0.title) })
+              }
+              TaskLinksSection(model: model, task: task).id("links")
+              DiscussionView(model: model, task: task).id("discussion-" + task.ref)
+              actions(task)
+              if let failure = detail.failure {
+                Label(failure, systemImage: "exclamationmark.triangle")
+                  .font(.system(size: 12)).foregroundStyle(Color("SecondaryInk"))
+                Button("Retry") { Task { await model.loadTaskDetail() } }
+              }
+              Spacer(minLength: 12)
+              worktreeButton(task)
+            } else if let failure = detail.failure {
+              ContentUnavailableView {
+                Label("Task unavailable", systemImage: "exclamationmark.triangle")
+              } description: {
+                Text(failure)
+              } actions: {
+                Button("Retry") { Task { await model.loadTaskDetail() } }
+              }
+            } else if model.boardSelection?.taskRef != nil {
+              ProgressView("Loading task…")
+            } else {
+              ContentUnavailableView("Select a task", systemImage: "sidebar.right")
             }
-            Spacer(minLength: 12)
-            worktreeButton(task)
-          } else if let failure = detail.failure {
-            ContentUnavailableView {
-              Label("Task unavailable", systemImage: "exclamationmark.triangle")
-            } description: {
-              Text(failure)
-            } actions: {
-              Button("Retry") { Task { await model.loadTaskDetail() } }
-            }
-          } else if model.boardSelection?.taskRef != nil {
-            ProgressView("Loading task…")
-          } else {
-            ContentUnavailableView("Select a task", systemImage: "sidebar.right")
-          }
-        }.padding(18).frame(
-          maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
-      }.seaPane()
+          }.padding(18).frame(
+            maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
+        }.seaPane()
+      }.id(model.boardSelection?.taskRef)
     }.foregroundStyle(Color("Ink"))
       .task(id: selection) { await model.loadTaskDetail() }
   }

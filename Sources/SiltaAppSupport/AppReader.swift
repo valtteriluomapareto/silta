@@ -42,22 +42,16 @@ public struct AppReader: Sendable {
     try Self.checked(home: environment.home.url) {
       try checkSchema()
       let service = TaskService(environment: environment, workspace: workspace)
-      var filter = TaskFilter()
-      filter.proposed = true
-      let tasks = try service.withResumeState(service.list(filter)).map {
-        AppTask($0, submission: $0.status == "review" ? try service.reviewSubmission($0.ref) : nil)
-      }
       let at = environment.clock.now()
-      var calendar = Calendar(identifier: .iso8601)
-      calendar.timeZone = .gmt
-      guard let week = calendar.dateInterval(of: .weekOfYear, for: at)
-      else {
-        throw StorageError.internalMisuse
-      }
+      let rows = try service.board(at: at)
+      let all = rows.tasks.map { AppTask($0.0, highlights: $0.1) }
+      let archived = Set(rows.tasks.filter { $0.0.archived }.map { $0.0.uid })
+      let tasks = all.filter { !archived.contains($0.storedUID) }
+      let cutoff = at.addingTimeInterval(-7 * 86400)
       let completed = try tasks.filter { task in
         guard task.status == "done", let stamp = task.closedAt else { return false }
         guard let date = utcInstant(stamp) else { throw StorageError.corrupt }
-        return date >= week.start && date <= at
+        return date >= cutoff && date <= at
       }
       let open = tasks.filter { ["todo", "doing", "review", "blocked"].contains($0.status) }
       let counts = open.reduce(into: [String: Int]()) { counts, task in
@@ -66,13 +60,16 @@ public struct AppReader: Sendable {
       let reviews = tasks.filter { $0.status == "review" }
       let inbox = try service.inbox(for: "me")
       let items = try Self.attention(inbox.items, service: service)
-      let questions = try service.questionInbox().map(AppAttention.init)
+      let questions = rows.questions.map(AppAttention.init)
+      let regular = Set((open + completed + tasks.filter { $0.status == "proposed" }).map(\.ref))
+      let asked = Set(questions.compactMap(\.task))
+      let other = all.filter { asked.contains($0.ref) && !regular.contains($0.ref) }
       return AppSnapshot(
         board: AppBoard(
-          todo: tasks.filter { ["todo", "blocked"].contains($0.status) },
+          today: utcDay(at), todo: tasks.filter { ["todo", "blocked"].contains($0.status) },
           doing: tasks.filter { $0.status == "doing" }, review: reviews,
-          doneThisWeek: completed, proposals: tasks.filter { $0.status == "proposed" },
-          questions: questions, appOpenCounts: counts),
+          recentlyDone: completed, proposals: tasks.filter { $0.status == "proposed" },
+          questions: questions, otherQuestions: other, appOpenCounts: counts),
         work: AppWork(
           items: items,
           remaining: inbox.remaining,
@@ -100,7 +97,7 @@ public struct AppReader: Sendable {
       let inspection = try service.inspect(ref)
       let task = inspection.task
       return AppTask(
-        task, submission: task.status == "review" ? try service.reviewSubmission(ref) : nil,
+        task, highlights: inspection.highlights,
         resolved: inspection.resolved, detail: AppTaskDetail(inspection))
     }
   }

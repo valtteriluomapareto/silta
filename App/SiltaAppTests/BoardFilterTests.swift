@@ -11,7 +11,7 @@
           BoardContent(snapshot: snapshot, apps: [], filter: filter, search: search)
         }
         let shown = content(BoardFilter())
-        #expect(shown.lanes[0].tasks.map(\.ref) == ["AC-15", "AC-16", "AC-17", "AC-18"])
+        #expect(shown.lanes[0].tasks.map(\.ref) == ["AC-15", "AC-16", "AC-18"])
         #expect(shown.hiddenBlocked == 0 && shown.counts.blocked == 1)
         let hidden = content(BoardFilter(blocked: false))
         #expect(hidden.lanes[0].tasks.map(\.ref) == ["AC-15", "AC-16", "AC-18"])
@@ -35,7 +35,7 @@
       try fixture(prepare: ask) { snapshot, _ in
         let content = BoardContent(
           snapshot: snapshot, apps: [], filter: BoardFilter(blocked: false), search: "")
-        #expect(content.lanes[0].tasks.map(\.ref).contains("AC-17"))
+        #expect(content.lanes[2].tasks.map(\.ref).contains("AC-17"))
         #expect(content.hiddenBlocked == 0 && content.counts.blocked == 0)
         #expect(content.questions.contains("AC-17"))
       }
@@ -47,9 +47,9 @@
           BoardContent(snapshot: snapshot, apps: [], filter: filter, search: search)
         }
         let all = content(BoardFilter(done: false))
-        #expect(all.lanes.map(\.title) == ["Todo", "Doing", "Review"])
+        #expect(all.lanes.map(\.title) == ["Todo", "Doing", "Waiting", "Review", "Proposed"])
         #expect(all.counts == BoardContent.Counts(blocked: 1, proposed: 3, done: 4))
-        #expect(content(BoardFilter()).lanes.map(\.title).last == "Done this week")
+        #expect(content(BoardFilter()).lanes.map(\.title).last == "Done · last 7 days")
         #expect(
           content(BoardFilter(app: "acme-mobile")).counts
             == BoardContent.Counts(blocked: 1, proposed: 1, done: 2))
@@ -57,7 +57,7 @@
           content(BoardFilter(), search: "ac-19").counts
             == BoardContent.Counts(blocked: 0, proposed: 0, done: 1))
         let proposals = content(BoardFilter(proposals: true, blocked: false))
-        #expect(proposals.lanes[0].tasks.map(\.ref).contains("AC-22"))
+        #expect(proposals.lanes[4].tasks.map(\.ref).contains("AC-22"))
         #expect(!proposals.lanes[0].tasks.map(\.ref).contains("AC-17"))
       }
     }
@@ -88,7 +88,7 @@
         ]
         let renamed = BoardContent(
           snapshot: snapshot, apps: named, filter: BoardFilter(), search: "web shop")
-        #expect(renamed.lanes.flatMap(\.tasks).map(\.ref) == ["AC-15"])
+        #expect(renamed.lanes.flatMap(\.tasks).map(\.ref) == ["AC-15", "AC-23"])
         #expect(renamed.appLabel(for: web) == .init(name: "Acme web shop", color: "AppBlue"))
         #expect(
           renamed.accessibilityLabel(for: web, asked: false)
@@ -100,8 +100,8 @@
       try fixture { _, map in
         let apps = map.apps
         #expect(BoardFilter().isDefault && BoardFilter().narrowingCount == 0)
-        #expect(!BoardFilter(proposals: true).isDefault)
-        #expect(BoardFilter(proposals: true).narrowingCount == 0)
+        #expect(!BoardFilter(proposals: false).isDefault)
+        #expect(BoardFilter(proposals: false).narrowingCount == 1)
         #expect(BoardFilter().title(apps: apps) == "Filter")
         #expect(BoardFilter(proposals: true).title(apps: apps) == "Filter")
         #expect(BoardFilter(app: "acme-mobile").title(apps: apps) == "acme-mobile")
@@ -128,11 +128,11 @@
       #expect(model.boardFilter == BoardFilter())
       model.boardFilter.blocked = false
       model.boardFilter.done = false
-      model.boardFilter.proposals = true
+      model.boardFilter.proposals = false
       model.showApp("acme-mobile")
       #expect(model.boardFilter.app == "acme-mobile")
       await model.selectWorkspace("other").value
-      #expect(model.boardFilter == BoardFilter(proposals: true, blocked: false, done: false))
+      #expect(model.boardFilter == BoardFilter(proposals: false, blocked: false, done: false))
       let reopened = AppModel(defaults: defaults, load: { _, _, _ in nil })
       #expect(reopened.boardFilter == BoardFilter(blocked: false, done: false))
       reopened.search = "push"
@@ -160,14 +160,16 @@
         })
       await model.refresh().value
       model.inspect(task: "AC-17")
-      #expect(model.screenSummary == "7 open · 3 proposed · 4 done this week")
+      #expect(model.screenSummary == "7 open · 3 proposed · 4 done in last 7 days")
       model.boardFilter.blocked = false
-      #expect(model.screenSummary == "7 open · 1 blocked hidden · 3 proposed · 4 done this week")
+      #expect(
+        model.screenSummary == "7 open · 1 blocked hidden · 3 proposed · 4 done in last 7 days")
       #expect(model.boardSelection == BoardSelection(taskRef: "AC-17"))
       #expect(model.boardInspectorPresented)
       model.boardFilter.app = "acme-backend"
       model.search = "order history"
-      #expect(model.screenSummary == "7 open · 1 blocked hidden · 3 proposed · 4 done this week")
+      #expect(
+        model.screenSummary == "7 open · 1 blocked hidden · 3 proposed · 4 done in last 7 days")
     }
 
     @Test func onlyQuestionsToTheHumanKeepBlockedTasksAndTheFootnoteCountsTheRest() throws {

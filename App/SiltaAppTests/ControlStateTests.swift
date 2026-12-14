@@ -5,6 +5,11 @@
   import Testing
 
   @MainActor struct ControlStateTests {
+    private var defaultLanes: [String: Int] {
+      [
+        "Todo": 3, "Waiting": 1, "Proposed": 3, "Doing": 2, "Review": 1, "Done · last 7 days": 4,
+      ]
+    }
     @Test func workspaceRoutesSelectAppsAndServicesAndRefuseUnknownRefs() async throws {
       let fixture = try FixtureLaunch.prepare()
       defer {
@@ -61,12 +66,13 @@
       #expect(first.snapshotVersion == 1 && first.screen == "board" && first.route == "board:AC-12")
       #expect(first.selection?.kind == "task" && first.selection?.ref == "AC-12")
       #expect(first.inspectorOpen && first.idle && first.refresh.phase == "ready")
-      #expect(first.counts.lanes == ["Todo": 4, "Doing": 2, "Review": 1, "Done this week": 4])
+      #expect(first.counts.lanes == defaultLanes)
       #expect(first.counts.sidebar?.waiting == 9 && first.counts.sidebar?.claimed == 2)
       #expect(first.counts.sidebar?.apps == ["acme-mobile": 3, "acme-backend": 3, "acme-web": 1])
-      model.boardFilter.proposals = true
+      model.boardFilter.proposals = false
       #expect(
-        ControlState(model: model, run: "acme", revision: 3, dark: true).counts.lanes?["Todo"] == 7)
+        ControlState(model: model, run: "acme", revision: 3, dark: true).counts.lanes?["Proposed"]
+          == nil)
       model.navigate(to: .workspace)
       let workspace = ControlState(model: model, run: "acme", revision: 4, dark: true)
       #expect(workspace.selection == nil && !workspace.inspectorOpen)

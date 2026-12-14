@@ -31,7 +31,7 @@ struct DiscussionView: View {
         threadView(thread)
       }
       ForEach(content.resolved) { thread in
-        resolvedView(thread)
+        resolvedView(thread).id(thread.root.ref)
       }
     }
   }
@@ -39,7 +39,7 @@ struct DiscussionView: View {
   private func threadView(_ thread: DiscussionContent.Thread) -> some View {
     let expanded = expandedThreads.contains(thread.id)
     return VStack(alignment: .leading, spacing: 10) {
-      post(thread.root, isReply: false)
+      post(thread.root, isReply: false).id(thread.root.ref)
       if thread.foldedCount(expanded: expanded) > 0 {
         Button {
           expandedThreads.insert(thread.id)
@@ -55,7 +55,7 @@ struct DiscussionView: View {
         }.buttonStyle(.plain)
       }
       ForEach(thread.visibleReplies(expanded: expanded), id: \.ref) { reply in
-        post(reply, isReply: true)
+        post(reply, isReply: true).id(reply.ref)
           .padding(.leading, 12)
           .overlay(alignment: .leading) {
             Rectangle().fill(Self.railColor(reply.actor).opacity(0.45)).frame(width: 2)

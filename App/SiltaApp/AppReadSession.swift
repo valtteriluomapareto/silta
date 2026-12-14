@@ -51,7 +51,7 @@ nonisolated final class AppReadSession: Sendable {
   /// The board's recorded worktrees that exist here, so views never touch the disk.
   static func existingWorktrees(_ snapshot: AppSnapshot?) -> Set<String> {
     guard let board = snapshot?.board else { return [] }
-    let tasks = board.todo + board.doing + board.review + board.doneThisWeek + board.proposals
+    let tasks = board.todo + board.doing + board.review + board.recentlyDone + board.proposals
     return Set(
       tasks.compactMap(\.worktree).filter {
         $0.hasPrefix("/") && FileManager.default.fileExists(atPath: $0)

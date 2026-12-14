@@ -5,15 +5,95 @@
   import Testing
 
   @MainActor struct BoardContentTests {
+    @Test func attentionUsesAllProposalsAndCountsAReviewQuestionOnce() throws {
+      let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: root) }  // cleanup
+      let home = root.appending(path: "data")
+      try AppV2Fixture.seed(home: home)
+      try AppTestCLI.run(
+        [
+          "--ws", "acme", "comment", "AC-9", "--kind", "question",
+          "--to", "human:acme", "-m", "Approve?",
+        ], home: home, seed: 315)
+      try AppTestCLI.run(
+        [
+          "--ws", "acme", "comment", "AC-8", "--kind", "question", "--to", "human:acme",
+          "-m", "Follow up?",
+        ], home: home, seed: 316)
+      let reader = try AppReader(
+        home: home, user: "acme",
+        now: {
+          AppV2Fixture.now.addingTimeInterval(16 * 86400)
+        })
+      let snapshot = try reader.snapshot(workspace: "acme")
+      let content = BoardContent(
+        snapshot: snapshot, apps: [], filter: BoardFilter(), search: "",
+        focus: .needsMe)
+      #expect(content.matches.filter { $0.ref == "AC-9" }.count == 1)
+      let review = try #require(content.matches.first { $0.ref == "AC-9" })
+      #expect(content.signal(review).reason == "Review and answer")
+      #expect(snapshot.board.recentlyDone.isEmpty)
+      let done = try #require(content.matches.first { $0.ref == "AC-8" })
+      #expect(content.signal(done).reason == "Answer question")
+      let inspection = try reader.task(done.ref, workspace: "acme")
+      #expect(inspection.activity == done.activity)
+      #expect(content.matches.filter { $0.status == "proposed" }.count == 3)
+      #expect(content.matches.contains { $0.ref == "AC-17" })
+      let empty = BoardContent(
+        snapshot: snapshot, apps: [], filter: BoardFilter(), search: "absent",
+        focus: .needsMe)
+      #expect(empty.matches.isEmpty)
+      #expect(empty.hiddenMatches == content.matches.count)
+    }
+
+    @Test func changedShowsNewDecisionAlongsideWaitingReason() async throws {
+      let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: root) }  // cleanup
+      let home = root.appending(path: "data")
+      try AppV2Fixture.seed(home: home)
+      let reader = try AppReader(home: home, user: "acme", now: { AppV2Fixture.now })
+      let session = AppReadSession(reader: reader, now: { AppV2Fixture.now })
+      let model = AppModel(
+        reader: reader,
+        load: {
+          try session.load(previous: $0, workspace: $1, force: $2)
+        })
+      model.navigate(to: .board)
+      await model.refresh().value
+      let visit = try #require(model.boardVisit)
+      let before = try reader.task("AC-17", workspace: "acme")
+      try AppTestCLI.run(
+        ["--ws", "acme", "comment", "AC-17", "--kind", "decision", "-m", "Keep the cache"],
+        home: home, seed: 319)
+      await model.refresh(force: true).value
+      let snapshot = try #require(model.visibleData?.snapshot)
+      let content = BoardContent(
+        snapshot: snapshot, apps: [], filter: BoardFilter(), search: "",
+        focus: .changed, changed: [before.storedUID])
+      let row = try #require(content.matches.first)
+      let signal = content.signal(row)
+      #expect(signal.blocker?.contains("AC-19") == true)
+      #expect(signal.excerpt == "Decision · Keep the cache")
+      #expect(signal.reason == "Ready to unblock")
+      let inspector = try reader.task(row.ref, workspace: "acme")
+      #expect(row.activity == inspector.activity)
+      model.displayed(row, during: visit)
+      model.displayed(before, during: visit)
+      #expect(model.visits.changed(row.storedUID, row.activity.version))
+      model.navigate(to: .mywork)
+      model.navigate(to: .board)
+      #expect(!model.visits.changed(row.storedUID, row.activity.version))
+    }
+
     @Test func lanesFilterAppsAndKeepProposalsOptional() throws {
       try fixture { snapshot in
         let ordinary = BoardContent(snapshot: snapshot, apps: [], filter: BoardFilter(), search: "")
-        #expect(ordinary.lanes.map { $0.tasks.count } == [4, 2, 1, 4])
+        #expect(ordinary.lanes.map { $0.tasks.count } == [3, 2, 1, 1, 3, 4])
         let mobile = BoardContent(
           snapshot: snapshot, apps: [], filter: BoardFilter(app: "acme-mobile", proposals: true),
           search: "")
-        #expect(mobile.lanes.map { $0.tasks.count } == [2, 2, 0, 2])
-        #expect(mobile.lanes[0].tasks.contains { $0.ref == "AC-22" && $0.status == "proposed" })
+        #expect(mobile.lanes.map { $0.tasks.count } == [0, 2, 1, 0, 1, 2])
+        #expect(mobile.lanes[4].tasks.contains { $0.ref == "AC-22" && $0.status == "proposed" })
         #expect(mobile.lanes.flatMap(\.tasks).allSatisfy { $0.app == "acme-mobile" })
       }
     }

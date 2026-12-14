@@ -3,7 +3,10 @@ import SiltaCore
 
 /// Task values shared by board cards, review attention and the inspector.
 public struct AppTask: Equatable, Sendable {
-  let storedUID: String
+  /// Stable identity across changes of task reference.
+  public let storedUID: String
+  /// Latest meaningful activity shared with the inspector.
+  public let activity: AppActivity
   /// Canonical task reference.
   public let ref: String
   /// Task title.
@@ -132,11 +135,12 @@ public struct AppTaskSummary: Equatable, Sendable {
 
 extension AppTask {
   init(
-    _ task: TaskDetails, submission: TaskEvent? = nil, resolved: [CommentDetails] = [],
+    _ task: TaskDetails, highlights: TaskHighlights, resolved: [CommentDetails] = [],
     detail: AppTaskDetail? = nil
   ) {
     self.init(
-      storedUID: task.uid, ref: task.ref, title: task.title, status: task.status, app: task.app,
+      storedUID: task.uid, activity: AppActivity(task, highlights), ref: task.ref,
+      title: task.title, status: task.status, app: task.app,
       priority: task.priority, description: task.description, acceptance: task.acceptance,
       plan: task.plan, planRevision: task.planRev,
       steps: MarkdownPlan.checkboxes(task.plan).map { AppPlanStep(title: $0.title, done: $0.done) },
@@ -150,9 +154,10 @@ extension AppTask {
       handedOff: task.handedOff, resumeAvailable: task.resumeAvailable, branch: task.branch,
       worktree: task.worktree, createdBy: task.createdBy, createdAt: task.createdAt,
       updatedAt: task.updatedAt, closedAt: task.closedAt,
-      submission: submission.map {
-        AppSubmission(actor: SecretGuard.redacted($0.actor), at: SecretGuard.redacted($0.at))
-      },
+      submission: task.status == "review"
+        ? highlights.submission.map {
+          AppSubmission(actor: SecretGuard.redacted($0.actor), at: SecretGuard.redacted($0.at))
+        } : nil,
       links: task.links.map {
         AppTaskLink(rel: $0.rel, target: $0.displayTarget, relationship: $0.relationship)
       },
