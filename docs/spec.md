@@ -610,6 +610,22 @@ just created; `--status proposed` lists everyone's (it implies `--proposed`). Pr
 tasks are left out unless `--promoted` is given. `task ls` sorts by priority (1–3, 1
 first, default 2; set with `task add --priority` or in triage), then oldest first.
 
+**Scanning work.** Run `silta --ws acme task ls --overview` to see recent changes,
+waiting work and requests. Use `brief` for session context, `inbox` for the requests
+themselves and `task show` to inspect a task before acting. The read uses the same
+visibility and filters as `task ls`. Text groups every match under Doing, Waiting
+(`blocked`), Review, Todo, Proposed, Done and Dropped in that order, preserving list
+order within groups. Empty groups disappear. An empty list prints `No tasks.`
+`--quiet` keeps the read.
+
+A row combines the latest Board activity and its age with checklist progress and
+the first open step. A finished checklist leaves task status unchanged. A release
+of the last claim identifies handed-off work even if its note has been deleted.
+Waiting rows retain the reason, targets, age, UTC follow-up and any ready or
+dropped prerequisites alongside later updates. A due date never clears a blocker.
+Unanswered questions for the exact caller and the local human are separate from
+the newest post. The maintainer answers requests addressed to them.
+
 **Working the backlog (D37).** When the human says "work the backlog" without naming
 a task, the agent runs `silta task ls --status todo [--app <app>]` and starts the first
 task. It skips subtasks whose parent another session claims, and on `claimed` it takes
@@ -2232,6 +2248,16 @@ that was deleted before their write.
   `follow_up_at`. Bodies
   (description, plan, acceptance, result) come from `task show`, which returns the
   full detail, `parent` included.
+- `task ls --overview --json` keeps list order and adds `overview` to each summary.
+  It contains `steps`, `steps_done`, optional `next_step`, `latest_kind`, `latest_at`
+  (UTC), `latest_text`, and `latest_ref` for a discussion post. The two excerpts
+  are masked, made single-line and limited to 120 characters including any ellipsis.
+  A fully masked checkbox line omits `next_step` and still counts toward progress.
+  `question_for_caller` and `question_for_human` follow the inbox rules for local
+  work. On local Doing tasks `claim_state` is `mine`, `other` (a different live
+  session), `expired`, `unreadable`, `unclaimed` or `handed_off`. On blocked tasks
+  `follow_up_state` is `overdue`, `today`, `future` or `undated` independent of
+  `waiting.ready` and `waiting.dropped`.
 - `task plan --json` returns `ref`, `plan_rev`, `steps` (the checkbox count) and
   `steps_done`, and for a `--step` tick also `step`, `done` and `title`. The plan
   itself comes from `task show`.

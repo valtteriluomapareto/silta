@@ -99,6 +99,9 @@ package struct TaskDetails: Encodable, Sendable {
   /// Optional local Git evidence attached by an explicit task detail read.
   package var workEvidence: TaskWorkEvidence?
 
+  /// Only populated by an explicit list overview. Excluded from task detail.
+  package var overview: TaskOverview?
+
   /// Events are included only when timeline was requested.
   package var timeline: [TaskEvent]?
 

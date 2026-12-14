@@ -80,6 +80,8 @@ extension GuideCommand {
         Use the app `slug` from `ws show` in commands and references. The optional \
         `apps[].name` is a display label.
         Former app and topic slugs still work. Use the current slug named by a `renamed` warning.
+        Scan updates, waits and questions with `silta --ws acme task ls --overview`.
+        Use `brief` for session context, `inbox` for requests and `task show` before acting.
         For "work the backlog", run `silta --ws acme task ls --status todo`, optionally with \
         --app. \
         Start the first task; skip subtasks whose parent another session claims and skip \

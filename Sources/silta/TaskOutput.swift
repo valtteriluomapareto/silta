@@ -17,6 +17,14 @@ enum TaskOutput {
     "external_ref": .optional(.string), "waiting": .optional(waitingShape),
     "follow_up_at": .optional(.string), "created_by": .string, "created_at": .string,
     "updated_at": .string, "archived": .bool, "links": linksShape,
+    "overview": .optional(
+      .object([
+        "claim_state": .optional(.string), "follow_up_state": .optional(.string),
+        "steps": .int, "steps_done": .int, "next_step": .optional(.string),
+        "latest_at": .string, "latest_kind": .string, "latest_text": .string,
+        "latest_ref": .optional(.string), "question_for_caller": .bool,
+        "question_for_human": .bool,
+      ])),
   ])
 
   static let linksShape = Shape.array(.object(["rel": .string, "target": .string]))
