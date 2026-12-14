@@ -22,7 +22,7 @@ extension TaskService {
     try listWithWarnings(filter).tasks
   }
 
-  package func listWithWarnings(_ filter: TaskFilter) throws
+  package func listWithWarnings(_ filter: TaskFilter, overview: Bool = false) throws
     -> (tasks: [TaskDetails], warnings: [OutputWarning])
   {
     if let status = filter.status, !Self.statuses.contains(status) {
@@ -47,13 +47,9 @@ extension TaskService {
       let linkTasks = try filter.link.map {
         try TaskCommitReference.matchingTaskIDs($0, workspace: id, in: db)
       }
-      let visibility = TaskVisibility(
-        actor: environment.actor, at: environment.clock.now(),
-        days: WorkspaceSettings.defaultArchiveAfterDays,
-        proposed: filter.proposed || filter.status == "proposed", promoted: filter.promoted)
-      var arguments = visibility.arguments
-      arguments += ["workspace": id]
-      let tasks = try Row.fetchAll(
+      let date = environment.clock.now()
+      let arguments = listArguments(filter, workspace: id, at: date)
+      var tasks = try Row.fetchAll(
         db,
         sql: Self.query + """
           \nWHERE task.workspace_id=:workspace AND \(TaskVisibility.localSQL)
@@ -66,15 +62,28 @@ extension TaskService {
           && (!filter.mine || $0.createdBy == environment.actor.description
             || $0.claimedBy == environment.actor.description)
       }.filter { try Self.matchesBlocker(filter.on, task: $0, workspace: slug, in: db) }
-        .map { try Self.decorate($0, at: environment.clock.now(), in: db) }.filter {
+        .map { try Self.decorate($0, at: date, in: db) }.filter {
           (!($0.archived) || filter.archived)
             && (topicSlug == nil
               || $0.links.contains {
                 $0.target == "topic:" + (topicSlug ?? "") && $0.rel == "about"
               })
         }
+      if overview { try addOverviews(&tasks, at: date, in: db) }
       return (tasks, warnings)
     }
+  }
+
+  private func listArguments(_ filter: TaskFilter, workspace id: Int64, at date: Date)
+    -> StatementArguments
+  {
+    let visibility = TaskVisibility(
+      actor: environment.actor, at: date,
+      days: WorkspaceSettings.defaultArchiveAfterDays,
+      proposed: filter.proposed || filter.status == "proposed", promoted: filter.promoted)
+    var arguments = visibility.arguments
+    arguments += ["workspace": id]
+    return arguments
   }
 
   /// Reads a task and optionally its event history without creating storage.
@@ -209,15 +218,8 @@ extension TaskService {
   /// Marks a Doing task whose last claim event was a release as resumable, naming the
   /// handoff comment while it still exists. A promoted task belongs to its tracker.
   static func resume(_ task: inout TaskDetails, in db: Database) throws {
-    guard task.status == "doing", task.claimedBy == nil, task.externalRef == nil,
-      let body = try String.fetchOne(
-        db,
-        sql: """
-          SELECT body FROM task_event WHERE task_id=? AND kind='claim' ORDER BY id DESC LIMIT 1
-          """, arguments: [task.id]), body.hasPrefix("released ")
-    else { return }
+    guard let ref = try releases([task], in: db)[task.id] else { return }
     task.resumeAvailable = true
-    let ref = String(body.dropFirst("released ".count))
     let live =
       try Bool.fetchOne(
         db,

@@ -111,6 +111,12 @@ struct SchemaCommandTests {
           "claimed_at":{"optional":"string"},
           "claimed_by":{"optional":"string"},"created_at":"string","created_by":"string",
           "external_ref":{"optional":"string"},"follow_up_at":{"optional":"string"},
+          "overview":{"optional":{"object":{
+            "claim_state":{"optional":"string"},"follow_up_state":{"optional":"string"},
+            "latest_at":"string","latest_kind":"string","latest_ref":{"optional":"string"},
+            "latest_text":"string","next_step":{"optional":"string"},
+            "question_for_caller":"bool","question_for_human":"bool","steps":"int",
+            "steps_done":"int"}}},
           "parent":{"optional":"string"},"priority":"int","ref":"string","status":"string",
           "title":"string","updated_at":"string",
           "waiting":{"optional":{"object":{"age_days":"int","dropped":{"array":"string"},

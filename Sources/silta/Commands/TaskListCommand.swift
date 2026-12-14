@@ -5,7 +5,10 @@ struct TaskListCommand: OutputCommand {
   static let configuration = CommandConfiguration(
     commandName: "ls",
     abstract: "List workspace tasks, including your own proposals.",
-    discussion: "Work the backlog: silta task ls --status todo")
+    discussion: """
+      Work the backlog: silta task ls --status todo
+      Scan recent activity: silta task ls --overview
+      """)
 
   static let dataShape = Shape.object(["tasks": .array(TaskOutput.summaryShape)])
 
@@ -39,6 +42,8 @@ struct TaskListCommand: OutputCommand {
 
   @Flag(help: "Include archived tasks.") var archived = false
 
+  @Flag(help: "Show updates, next steps, blockers and questions.") var overview = false
+
   func execute(_ context: CommandContext) throws -> CommandOutput {
     var filter = TaskFilter()
     filter.status = status
@@ -51,12 +56,22 @@ struct TaskListCommand: OutputCommand {
     filter.promoted = promoted
     filter.archived = archived
     let (tasks, warnings) = try TaskService(environment: context.environment, workspace: global.ws)
-      .listWithWarnings(filter)
-    let text = tasks.isEmpty ? "No tasks." : tasks.map(TaskOutput.summary).joined(separator: "\n")
+      .listWithWarnings(filter, overview: overview)
+    let workspace = context.taskWorkspace(global.ws)
+    let text: String
+    if tasks.isEmpty {
+      text = "No tasks."
+    } else if overview {
+      let viewer = TaskOverviewText(
+        callerIsMaintainer: context.environment.actor == context.environment.human)
+      text = viewer.render(tasks, workspace: workspace)
+    } else {
+      text = tasks.map(TaskOutput.summary).joined(separator: "\n")
+    }
     return CommandOutput(
       text: text, quiet: text, data: Data(tasks: tasks.map(TaskSummary.init)), warnings: warnings
     )
-    .reporting(context.taskWorkspace(global.ws))
+    .reporting(workspace)
   }
 
   private struct Data: Encodable {
@@ -83,6 +98,7 @@ private struct TaskSummary: Encodable {
   let updatedAt: String
   let archived: Bool
   let links: [TaskLink]
+  let overview: TaskOverview?
 
   init(_ task: TaskDetails) {
     ref = task.ref
@@ -101,10 +117,11 @@ private struct TaskSummary: Encodable {
     updatedAt = task.updatedAt
     archived = task.archived
     links = task.links
+    overview = task.overview
   }
 
   enum CodingKeys: String, CodingKey {
-    case ref, title, status, priority, app, parent, waiting, archived, links
+    case ref, title, status, priority, app, parent, waiting, archived, links, overview
     case claimedBy = "claimed_by"
     case claimedAt = "claimed_at"
     case externalRef = "external_ref"

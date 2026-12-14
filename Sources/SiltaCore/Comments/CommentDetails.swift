@@ -39,11 +39,15 @@ package struct CommentDetails: Encodable, Sendable {
 
   var humanRecipients: [ActorID] { mentions.compactMap(ActorID.parse).filter(\.isHuman) }
 
+  static func qualifies(_ author: String, for recipients: [String]) -> Bool {
+    ActorID.parse(author)?.isHuman == true || recipients.contains(author)
+  }
+
   func isAnswered(by posts: [CommentDetails]) -> Bool {
     !deleted
       && posts.contains {
         $0.replyTo == ref && $0.kind == "answer" && !$0.deleted
-          && (ActorID.parse($0.actor)?.isHuman == true || mentions.contains($0.actor))
+          && Self.qualifies($0.actor, for: mentions)
       }
   }
 }

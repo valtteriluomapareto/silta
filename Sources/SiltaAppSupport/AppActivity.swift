@@ -18,19 +18,12 @@ public struct AppActivity: Equatable, Sendable {
 
   init(_ task: TaskDetails, _ highlights: TaskHighlights) {
     handoff = highlights.handoff?.ref
-    let event = highlights.event
-    let stamp = event?.at ?? task.createdAt
-    if let post = highlights.post, post.createdAt >= stamp {
-      at = post.createdAt
-      kind = post.kind
-      comment = post.ref
-      text = SecretGuard.redacted(post.body)
-    } else {
-      at = stamp
-      kind = event?.kind ?? "created"
-      comment = nil
-      text = SecretGuard.redacted(Self.summary(kind, task))
-    }
+    let activity = TaskActivity(task, highlights)
+    at = activity.at
+    kind = activity.kind
+    comment = activity.comment
+    text = activity.text
+    let stamp = highlights.event?.at ?? task.createdAt
     let waiting = task.waiting
     version = [
       String(highlights.eventID ?? 0), stamp, highlights.post?.ref ?? "",
@@ -38,21 +31,5 @@ public struct AppActivity: Equatable, Sendable {
       waiting?.ready == true ? "ready" : "", waiting?.dropped.joined(separator: ",") ?? "",
     ]
     .joined(separator: "|")
-  }
-
-  private static func summary(_ kind: String, _ task: TaskDetails) -> String {
-    switch kind {
-    case "plan": "Plan updated"
-    case "step": "Plan progress updated"
-    case "block": task.waiting?.why ?? "Blockers updated"
-    case "unblock": "Unblocked"
-    case "claim": task.resumeAvailable ? "Handed off" : "Work started"
-    case "discussion": "Discussion updated"
-    case "link": "Link added"
-    case "field": "Task edited"
-    case "status":
-      task.status == "review" ? "Submitted for review" : task.result ?? task.status.capitalized
-    default: task.description.isEmpty ? "Task created" : task.description
-    }
   }
 }

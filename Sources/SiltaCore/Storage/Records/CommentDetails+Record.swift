@@ -2,6 +2,10 @@ import Foundation
 import GRDB
 
 extension CommentDetails {
+  static func recipients(_ raw: String) -> [String] {
+    (try? JSONDecoder().decode([String].self, from: Data(raw.utf8))) ?? []  // newer encodings
+  }
+
   init(row: Row, task: String) {
     id = row["id"]
     ref = task + "/\(row["seq"] as Int)"
@@ -13,9 +17,7 @@ extension CommentDetails {
     resolvedAt = row["root_resolved_at"] ?? row["resolved_at"]
     resolvedBy = row["root_resolved_by"] ?? row["resolved_by"]
     createdAt = row["created_at"]
-    let raw: String = row["mentions"]
-    let data = Data(raw.utf8)
-    mentions = (try? JSONDecoder().decode([String].self, from: data)) ?? []  // newer encodings
+    mentions = Self.recipients(row["mentions"])
     accepted = row["accepted"]
     answered = kind == "question" ? false : nil
     source = (row["source"] as String?).map { "note:" + $0 }

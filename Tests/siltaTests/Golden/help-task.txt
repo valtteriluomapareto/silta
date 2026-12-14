@@ -310,6 +310,7 @@ OPTIONS:
 OVERVIEW: List workspace tasks, including your own proposals.
 
 Work the backlog: silta task ls --status todo
+Scan recent activity: silta task ls --overview
 
 USAGE: silta task ls <options>
 
@@ -335,6 +336,7 @@ OPTIONS:
                           implies it.
   --promoted              Include tasks promoted to a tracker.
   --archived              Include archived tasks.
+  --overview              Show updates, next steps, blockers and questions.
   --version               Show the version.
   -h, --help              Show help information.
 

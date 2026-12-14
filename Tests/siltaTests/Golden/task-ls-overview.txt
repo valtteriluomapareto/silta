@@ -1,0 +1,15 @@
+Doing
+AC-1  "Parse push categories" · Handed off · 3/4 steps
+      Decision 18 min ago · "Keep unknown categories in Other."
+      Next · "Test a legacy payload."
+
+Waiting
+AC-2  "Enable sign-on" · "ext:identity-team" · Waiting 0 d · Today (2023-11-14 UTC)
+      Reason · "Waiting for the callback URL."
+      Decision 18 min ago · "Use the staging tenant."
+
+Review
+AC-3  "Backend push retries" · Question for maintainer
+      Question 18 min ago · "Approve retries?"
+
+Inspect before acting, e.g. silta --ws 'acme' task show AC-1
